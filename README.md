@@ -66,6 +66,50 @@ Prérequis : JDK 17 ou supérieur, Android Studio récent et SDK Android 35.
 
 L'APK de debug est généré dans `app/build/outputs/apk/debug/`.
 
+## Release signée — 0.3.0 (code 3)
+
+L'APK de debug ne doit pas être publié sur le Play Store. La release utilise un AAB signé avec une clé privée conservée hors du dépôt.
+
+### Android Studio — méthode recommandée
+
+1. Ouvrir **Build → Generate Signed Bundle / APK**, puis **Android App Bundle**.
+2. Choisir **Create new key store** et enregistrer le keystore hors du dépôt, par exemple dans `Documents/secure/annuaire-batiment-release.p12`.
+3. Utiliser un mot de passe long et unique, l'alias `annuairebatiment` et une validité d'au moins 10 000 jours.
+4. Conserver le keystore et les mots de passe dans un gestionnaire de mots de passe, avec une sauvegarde chiffrée hors ligne.
+5. Générer le bundle en variant **release**, puis le tester sur une piste de **test interne** de Play Console avant la production.
+
+Ne jamais committer le keystore, ses mots de passe ou sa version Base64. Play App Signing est recommandé pour que Google gère la clé de signature de production.
+
+### Ligne de commande et CI
+
+La configuration Gradle lit ces variables d'environnement :
+
+- `ANNUAIRE_KEYSTORE_PATH` : chemin absolu du keystore ;
+- `ANNUAIRE_KEYSTORE_PASSWORD` : mot de passe du keystore ;
+- `ANNUAIRE_KEY_ALIAS` : alias de la clé ;
+- `ANNUAIRE_KEY_PASSWORD` : mot de passe de la clé ;
+- `ANNUAIRE_REQUIRE_SIGNING=true` : exige toutes les variables et un keystore existant pour `assembleRelease` ou `bundleRelease`.
+
+Les mots de passe doivent être fournis par un gestionnaire de secrets, sans les écrire dans l'historique du shell ni dans Git. Avec les quatre variables renseignées :
+
+```bash
+export ANNUAIRE_REQUIRE_SIGNING=true
+./gradlew :app:bundleRelease
+```
+
+L'AAB est généré dans `app/build/outputs/bundle/release/app-release.aab`.
+
+### Workflow GitHub Actions manuel
+
+Le workflow **Release AAB** se lance uniquement manuellement et ne publie rien. Avant de l'utiliser, créer ces secrets dans **Settings → Secrets and variables → Actions** :
+
+- `ANNUAIRE_KEYSTORE_BASE64` : keystore encodé en Base64, calculé uniquement sur la machine locale ;
+- `ANNUAIRE_KEYSTORE_PASSWORD` ;
+- `ANNUAIRE_KEY_ALIAS` ;
+- `ANNUAIRE_KEY_PASSWORD`.
+
+Le workflow vérifie les secrets, décode le keystore dans un fichier temporaire, construit l'AAB, vérifie sa signature avec `jarsigner`, puis publie uniquement l'artefact `annuaire-batiment-release-aab`. Aucune étape de déploiement ou de publication Play Store n'est incluse.
+
 ## Import CSV
 
 Le modèle se trouve dans [`docs/modele-import.csv`](docs/modele-import.csv). Les séparateurs virgule et point-virgule sont acceptés, ainsi que les champs entre guillemets.
