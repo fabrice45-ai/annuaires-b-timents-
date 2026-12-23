@@ -31,6 +31,7 @@ fun AnnuaireApp(viewModel: AnnuaireViewModel) {
             when (val currentScreen = screen) {
                 Screen.List -> CompanyListScreen(viewModel)
                 Screen.PublicSearch -> PublicSearchScreen(viewModel)
+                Screen.RgeSearch -> RgeSearchScreen(viewModel)
                 is Screen.Detail -> CompanyDetailScreen(
                     companyId = currentScreen.companyId,
                     viewModel = viewModel

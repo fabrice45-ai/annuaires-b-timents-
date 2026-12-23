@@ -14,7 +14,8 @@ class MainActivity : ComponentActivity() {
         val annuaireApplication = application as AnnuaireApplication
         AnnuaireViewModel.factory(
             annuaireApplication.repository,
-            annuaireApplication.publicApi
+            annuaireApplication.publicApi,
+            annuaireApplication.rgeApi
         )
     }
 
