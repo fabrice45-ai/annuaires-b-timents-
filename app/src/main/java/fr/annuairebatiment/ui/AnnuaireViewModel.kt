@@ -3,11 +3,14 @@ package fr.annuairebatiment.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import fr.annuairebatiment.data.AnnuaireEntreprisesApi
 import fr.annuairebatiment.data.AnnuaireRepository
 import fr.annuairebatiment.data.CompanyEntity
 import fr.annuairebatiment.data.CompanyWithDetails
 import fr.annuairebatiment.data.CsvImporter
 import fr.annuairebatiment.data.InsuranceEntity
+import fr.annuairebatiment.data.PublicCompany
+import fr.annuairebatiment.data.PublicCompanyQuery
 import fr.annuairebatiment.data.QualificationEntity
 import fr.annuairebatiment.model.CompanyFilter
 import fr.annuairebatiment.model.filterCompanies
@@ -21,25 +24,47 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 sealed interface Screen {
     data object List : Screen
+    data object PublicSearch : Screen
     data class Detail(val companyId: Long) : Screen
     data class Edit(val companyId: Long?) : Screen
 }
 
-class AnnuaireViewModel(private val repository: AnnuaireRepository) : ViewModel() {
+data class PublicSearchState(
+    val text: String = "",
+    val department: String = "",
+    val constructionOnly: Boolean = true,
+    val activeOnly: Boolean = true,
+    val loading: Boolean = false,
+    val importing: Boolean = false,
+    val searched: Boolean = false,
+    val results: List<PublicCompany> = emptyList(),
+    val selectedSirens: Set<String> = emptySet(),
+    val page: Int = 1,
+    val totalPages: Int = 1,
+    val totalResults: Int = 0
+)
+
+class AnnuaireViewModel(
+    private val repository: AnnuaireRepository,
+    private val publicApi: AnnuaireEntreprisesApi
+) : ViewModel() {
     private val sirenRegex = Regex("\\d{9}")
     private val siretRegex = Regex("\\d{14}")
     private val mutableFilters = MutableStateFlow(CompanyFilter())
     private val mutableScreen = MutableStateFlow<Screen>(Screen.List)
     private val mutableMessage = MutableStateFlow<String?>(null)
+    private val mutablePublicSearch = MutableStateFlow(PublicSearchState())
 
     val filters: StateFlow<CompanyFilter> = mutableFilters.asStateFlow()
     val screen: StateFlow<Screen> = mutableScreen.asStateFlow()
     val message: StateFlow<String?> = mutableMessage.asStateFlow()
+    val publicSearch: StateFlow<PublicSearchState> = mutablePublicSearch.asStateFlow()
     val companies: StateFlow<List<CompanyWithDetails>> = combine(
         repository.observeCompanies(),
         mutableFilters
@@ -57,6 +82,10 @@ class AnnuaireViewModel(private val repository: AnnuaireRepository) : ViewModel(
 
     fun showList() {
         mutableScreen.value = Screen.List
+    }
+
+    fun openPublicSearch() {
+        mutableScreen.value = Screen.PublicSearch
     }
 
     fun openDetail(companyId: Long) {
@@ -256,6 +285,118 @@ class AnnuaireViewModel(private val repository: AnnuaireRepository) : ViewModel(
         }
     }
 
+    fun updatePublicSearchText(text: String) {
+        mutablePublicSearch.update { it.copy(text = text) }
+    }
+
+    fun updatePublicSearchDepartment(department: String) {
+        mutablePublicSearch.update { it.copy(department = department) }
+    }
+
+    fun updatePublicConstructionOnly(constructionOnly: Boolean) {
+        mutablePublicSearch.update { it.copy(constructionOnly = constructionOnly) }
+    }
+
+    fun updatePublicActiveOnly(activeOnly: Boolean) {
+        mutablePublicSearch.update { it.copy(activeOnly = activeOnly) }
+    }
+
+    fun searchPublicCompanies(page: Int = 1) {
+        val current = mutablePublicSearch.value
+        if (current.loading || current.importing) return
+        val query = PublicCompanyQuery(
+            text = current.text,
+            department = current.department,
+            constructionOnly = current.constructionOnly,
+            activeOnly = current.activeOnly,
+            page = page
+        )
+        try {
+            query.toUrl(AnnuaireEntreprisesApi.DEFAULT_ENDPOINT)
+        } catch (error: IllegalArgumentException) {
+            mutableMessage.value = error.message ?: "Les critères de recherche sont invalides."
+            return
+        }
+        mutablePublicSearch.value = current.copy(loading = true, searched = true, page = page)
+        viewModelScope.launch {
+            try {
+                val result = publicApi.search(query)
+                mutablePublicSearch.update {
+                    it.copy(
+                        loading = false,
+                        searched = true,
+                        results = result.results,
+                        selectedSirens = emptySet(),
+                        page = result.page,
+                        totalPages = result.totalPages,
+                        totalResults = result.totalResults
+                    )
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                mutablePublicSearch.update { it.copy(loading = false) }
+                reportError("Recherche impossible", error)
+            }
+        }
+    }
+
+    fun togglePublicCompany(siren: String) {
+        mutablePublicSearch.update { state ->
+            val selected = state.selectedSirens.toMutableSet()
+            if (!selected.add(siren)) selected.remove(siren)
+            state.copy(selectedSirens = selected)
+        }
+    }
+
+    fun previousPublicPage() {
+        val state = mutablePublicSearch.value
+        if (state.page > 1) searchPublicCompanies(state.page - 1)
+    }
+
+    fun nextPublicPage() {
+        val state = mutablePublicSearch.value
+        if (state.page < state.totalPages) searchPublicCompanies(state.page + 1)
+    }
+
+    fun importSelectedPublicCompanies() {
+        val state = mutablePublicSearch.value
+        if (state.loading || state.importing) return
+        val selected = state.results.filter { it.siren in state.selectedSirens }
+        if (selected.isEmpty()) {
+            mutableMessage.value = "Sélectionnez au moins une entreprise à importer."
+            return
+        }
+        mutablePublicSearch.update { it.copy(importing = true) }
+        viewModelScope.launch {
+            try {
+                val result = repository.importPublicCompanies(
+                    selected.map { it.toCompanyEntity() }
+                )
+                mutablePublicSearch.update {
+                    it.copy(importing = false, selectedSirens = emptySet())
+                }
+                val addedLabel = if (result.added > 1) {
+                    "entreprises ajoutées"
+                } else {
+                    "entreprise ajoutée"
+                }
+                val duplicateLabel = if (result.duplicates > 1) {
+                    "doublons ignorés"
+                } else {
+                    "doublon ignoré"
+                }
+                mutableMessage.value =
+                    "${result.added} $addedLabel · ${result.duplicates} $duplicateLabel."
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                mutablePublicSearch.update { it.copy(importing = false) }
+                reportError("Import impossible", error)
+            }
+        }
+    }
+
     private fun validateCompany(form: CompanyForm): String? = when {
         form.name.isBlank() -> "Le nom de l'entreprise est obligatoire."
         form.siren.replace(" ", "").let { it.isNotEmpty() && !sirenRegex.matches(it) } ->
@@ -272,15 +413,17 @@ class AnnuaireViewModel(private val repository: AnnuaireRepository) : ViewModel(
     }
 
     companion object {
-        fun factory(repository: AnnuaireRepository): ViewModelProvider.Factory =
-            object : ViewModelProvider.Factory {
-                @Suppress("UNCHECKED_CAST")
-                override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                    if (modelClass.isAssignableFrom(AnnuaireViewModel::class.java)) {
-                        return AnnuaireViewModel(repository) as T
-                    }
-                    throw IllegalArgumentException("ViewModel inconnu : ${modelClass.name}")
+        fun factory(
+            repository: AnnuaireRepository,
+            publicApi: AnnuaireEntreprisesApi
+        ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                if (modelClass.isAssignableFrom(AnnuaireViewModel::class.java)) {
+                    return AnnuaireViewModel(repository, publicApi) as T
                 }
+                throw IllegalArgumentException("ViewModel inconnu : ${modelClass.name}")
             }
+        }
     }
 }

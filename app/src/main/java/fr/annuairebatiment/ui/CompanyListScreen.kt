@@ -19,6 +19,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -115,6 +116,14 @@ fun CompanyListScreen(viewModel: AnnuaireViewModel) {
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            item {
+                OutlinedButton(
+                    onClick = viewModel::openPublicSearch,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Rechercher dans l'Annuaire des Entreprises")
+                }
+            }
             item {
                 Column {
                     FormField(

@@ -12,14 +12,30 @@ Application Android native de recensement local des entreprises du bâtiment, de
 - Création, modification et suppression des fiches.
 - Alertes visuelles pour les échéances dépassées ou proches, avec un seuil de 30 jours.
 - Import CSV avec validation et mise à jour des entreprises existantes par SIRET.
+- Recherche à la demande dans l'API publique Recherche d'entreprises, avec filtres Construction, entreprise active et département.
+- Import manuel des résultats publics sélectionnés, avec pagination de 25 résultats et protection contre les doublons SIREN/SIRET.
 
 L'application ne vérifie pas automatiquement les informations auprès des assureurs ou des organismes de qualification. Une date d'expiration renseignée ne constitue pas une preuve de couverture. Il faut conserver la source et la date de dernière vérification, puis contrôler les justificatifs avant toute décision.
 
 ## Données et confidentialité
 
-Les données sont stockées localement avec Room. L'application ne contient aucun client réseau, aucun compte et aucune synchronisation. La sauvegarde Android automatique est désactivée. Le champ « justificatif disponible » est déclaratif : les documents ne sont pas stockés dans l'application.
+Les données sont stockées localement avec Room. La sauvegarde Android automatique est désactivée. Le champ « justificatif disponible » est déclaratif : les documents ne sont pas stockés dans l'application.
 
-Le recensement n'est pas exhaustif au premier lancement. Il doit être alimenté manuellement ou par import à partir de sources que l'utilisateur est autorisé à utiliser.
+Le seul accès réseau est la recherche explicitement déclenchée auprès de `https://recherche-entreprises.api.gouv.fr/search`. Les termes saisis dans les champs de recherche sont transmis à cette API publique. Aucune fiche locale, qualification, assurance ou coordonnée manuelle n'est envoyée. L'application utilise `minimal=true&include=siege` et n'importe ni dirigeants, ni finances, ni autres données secondaires.
+
+Le recensement n'est pas exhaustif au premier lancement. Il doit être alimenté manuellement, par CSV ou par imports publics sélectionnés à partir de sources que l'utilisateur est autorisé à utiliser.
+
+## Recherche dans l'Annuaire des Entreprises
+
+L'écran « Rechercher dans l'Annuaire des Entreprises » utilise la [spécification officielle de l'API](https://recherche-entreprises.api.gouv.fr/openapi.json).
+
+- La section `F` correspond à la Construction selon la nomenclature d'activité de l'INSEE.
+- Une recherche est nécessaire pour obtenir des résultats ; aucun balayage automatique de l'API n'est effectué.
+- Chaque page contient au maximum 25 résultats et les pages suivantes sont chargées uniquement sur action de l'utilisateur.
+- Seules les entreprises cochées sont importées, avec les informations publiques du siège.
+- Si le SIREN ou le SIRET existe déjà, l'entreprise est ignorée. Sa fiche, ses coordonnées manuelles, ses qualifications et ses assurances ne sont pas modifiées.
+- La source indique la date d'import. La date de dernière vérification reste vide tant qu'un utilisateur n'a pas contrôlé la fiche.
+- Les codes APE sont conservés ; leur libellé précis peut être complété manuellement dans les activités.
 
 ## Compilation
 
@@ -28,6 +44,7 @@ Prérequis : JDK 17 ou supérieur, Android Studio récent et SDK Android 35.
 ```bash
 ./gradlew :app:assembleDebug
 ./gradlew :app:testDebugUnitTest
+./gradlew :app:lintDebug
 ```
 
 L'APK de debug est généré dans `app/build/outputs/apk/debug/`.
@@ -46,7 +63,7 @@ Le modèle se trouve dans [`docs/modele-import.csv`](docs/modele-import.csv). Le
 
 ## Structure
 
-- `data` : entités Room, DAO, repository et import CSV.
+- `data` : entités Room, DAO, repository, API publique et imports CSV/JSON.
 - `model` : filtres métier.
 - `util` : calcul des échéances et formats de date.
 - `ui` : ViewModel et écrans Jetpack Compose.
@@ -54,6 +71,6 @@ Le modèle se trouve dans [`docs/modele-import.csv`](docs/modele-import.csv). Le
 ## Évolutions possibles
 
 - Synchronisation avec une base en ligne et gestion des droits.
-- Import de sources publiques autorisées, comme l'Annuaire des Entreprises.
+- Libellés NAF détaillés et historique des imports publics.
 - Ajout des justificatifs chiffrés et historique des vérifications.
 - Export CSV et sauvegarde/restauration explicitement déclenchées par l'utilisateur.
