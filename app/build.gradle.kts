@@ -13,13 +13,28 @@ android {
         applicationId = "fr.annuairebatiment"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        create("release") {
+            val keystorePath = System.getenv("ANNUAIRE_KEYSTORE_PATH")
+            if (!keystorePath.isNullOrBlank()) {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("ANNUAIRE_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ANNUAIRE_KEY_ALIAS")
+                keyPassword = System.getenv("ANNUAIRE_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
+            if (!System.getenv("ANNUAIRE_KEYSTORE_PATH").isNullOrBlank()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -47,6 +62,33 @@ android {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
+    }
+}
+
+tasks.register("verifyReleaseSigning") {
+    doLast {
+        if (System.getenv("ANNUAIRE_REQUIRE_SIGNING") == "true") {
+            val requiredVariables = listOf(
+                "ANNUAIRE_KEYSTORE_PATH",
+                "ANNUAIRE_KEYSTORE_PASSWORD",
+                "ANNUAIRE_KEY_ALIAS",
+                "ANNUAIRE_KEY_PASSWORD"
+            )
+            val missing = requiredVariables.filter { System.getenv(it).isNullOrBlank() }
+            if (missing.isNotEmpty()) {
+                throw GradleException("Variables de signature manquantes : ${missing.joinToString()}")
+            }
+            val keystorePath = System.getenv("ANNUAIRE_KEYSTORE_PATH")
+            if (keystorePath.isNullOrBlank() || !file(keystorePath).exists()) {
+                throw GradleException("Le keystore de release est introuvable.")
+            }
+        }
+    }
+}
+
+tasks.configureEach {
+    if (name == "assembleRelease" || name == "bundleRelease") {
+        dependsOn("verifyReleaseSigning")
     }
 }
 
