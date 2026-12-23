@@ -11,6 +11,9 @@ import fr.annuairebatiment.data.CsvImporter
 import fr.annuairebatiment.data.InsuranceEntity
 import fr.annuairebatiment.data.PublicCompany
 import fr.annuairebatiment.data.PublicCompanyQuery
+import fr.annuairebatiment.data.RgeApi
+import fr.annuairebatiment.data.RgeQualification
+import fr.annuairebatiment.data.RgeQuery
 import fr.annuairebatiment.data.QualificationEntity
 import fr.annuairebatiment.model.CompanyFilter
 import fr.annuairebatiment.model.filterCompanies
@@ -31,6 +34,7 @@ import java.time.LocalDate
 sealed interface Screen {
     data object List : Screen
     data object PublicSearch : Screen
+    data object RgeSearch : Screen
     data class Detail(val companyId: Long) : Screen
     data class Edit(val companyId: Long?) : Screen
 }
@@ -50,9 +54,24 @@ data class PublicSearchState(
     val totalResults: Int = 0
 )
 
+data class RgeSearchState(
+    val text: String = "",
+    val siret: String = "",
+    val location: String = "",
+    val loading: Boolean = false,
+    val importing: Boolean = false,
+    val searched: Boolean = false,
+    val results: List<RgeQualification> = emptyList(),
+    val selectedIds: Set<String> = emptySet(),
+    val total: Int = 0,
+    val nextUrl: String? = null,
+    val page: Int = 1
+)
+
 class AnnuaireViewModel(
     private val repository: AnnuaireRepository,
-    private val publicApi: AnnuaireEntreprisesApi
+    private val publicApi: AnnuaireEntreprisesApi,
+    private val rgeApi: RgeApi
 ) : ViewModel() {
     private val sirenRegex = Regex("\\d{9}")
     private val siretRegex = Regex("\\d{14}")
@@ -60,11 +79,13 @@ class AnnuaireViewModel(
     private val mutableScreen = MutableStateFlow<Screen>(Screen.List)
     private val mutableMessage = MutableStateFlow<String?>(null)
     private val mutablePublicSearch = MutableStateFlow(PublicSearchState())
+    private val mutableRgeSearch = MutableStateFlow(RgeSearchState())
 
     val filters: StateFlow<CompanyFilter> = mutableFilters.asStateFlow()
     val screen: StateFlow<Screen> = mutableScreen.asStateFlow()
     val message: StateFlow<String?> = mutableMessage.asStateFlow()
     val publicSearch: StateFlow<PublicSearchState> = mutablePublicSearch.asStateFlow()
+    val rgeSearch: StateFlow<RgeSearchState> = mutableRgeSearch.asStateFlow()
     val companies: StateFlow<List<CompanyWithDetails>> = combine(
         repository.observeCompanies(),
         mutableFilters
@@ -86,6 +107,10 @@ class AnnuaireViewModel(
 
     fun openPublicSearch() {
         mutableScreen.value = Screen.PublicSearch
+    }
+
+    fun openRgeSearch() {
+        mutableScreen.value = Screen.RgeSearch
     }
 
     fun openDetail(companyId: Long) {
@@ -397,6 +422,120 @@ class AnnuaireViewModel(
         }
     }
 
+    fun updateRgeText(text: String) {
+        mutableRgeSearch.update { it.copy(text = text) }
+    }
+
+    fun updateRgeSiret(siret: String) {
+        mutableRgeSearch.update { it.copy(siret = siret) }
+    }
+
+    fun updateRgeLocation(location: String) {
+        mutableRgeSearch.update { it.copy(location = location) }
+    }
+
+    fun searchRge() {
+        val state = mutableRgeSearch.value
+        if (state.loading || state.importing) return
+        val query = RgeQuery(
+            text = state.text,
+            siret = state.siret,
+            location = state.location
+        )
+        try {
+            query.toUrl(RgeApi.DEFAULT_ENDPOINT)
+        } catch (error: IllegalArgumentException) {
+            mutableMessage.value = error.message ?: "Les critères de recherche sont invalides."
+            return
+        }
+        mutableRgeSearch.update { it.copy(loading = true, searched = true, page = 1) }
+        viewModelScope.launch {
+            try {
+                val result = rgeApi.search(query)
+                mutableRgeSearch.update {
+                    it.copy(
+                        loading = false,
+                        searched = true,
+                        results = result.results,
+                        selectedIds = emptySet(),
+                        total = result.total,
+                        nextUrl = result.nextUrl,
+                        page = 1
+                    )
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                mutableRgeSearch.update { it.copy(loading = false) }
+                reportError("Recherche RGE impossible", error)
+            }
+        }
+    }
+
+    fun loadNextRgePage() {
+        val state = mutableRgeSearch.value
+        val nextUrl = state.nextUrl ?: return
+        if (state.loading || state.importing) return
+        val nextPage = state.page + 1
+        mutableRgeSearch.update { it.copy(loading = true) }
+        viewModelScope.launch {
+            try {
+                val result = rgeApi.search(nextUrl = nextUrl)
+                mutableRgeSearch.update {
+                    it.copy(
+                        loading = false,
+                        results = result.results,
+                        selectedIds = emptySet(),
+                        total = result.total,
+                        nextUrl = result.nextUrl,
+                        page = nextPage
+                    )
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                mutableRgeSearch.update { it.copy(loading = false) }
+                reportError("Chargement RGE impossible", error)
+            }
+        }
+    }
+
+    fun toggleRgeQualification(id: String) {
+        mutableRgeSearch.update { state ->
+            val selected = state.selectedIds.toMutableSet()
+            if (!selected.add(id)) selected.remove(id)
+            state.copy(selectedIds = selected)
+        }
+    }
+
+    fun importSelectedRge() {
+        val state = mutableRgeSearch.value
+        if (state.loading || state.importing) return
+        val selected = state.results.filter { it.id in state.selectedIds }
+        if (selected.isEmpty()) {
+            mutableMessage.value = "Sélectionnez au moins une qualification à importer."
+            return
+        }
+        mutableRgeSearch.update { it.copy(importing = true) }
+        viewModelScope.launch {
+            try {
+                val result = repository.importRge(selected.map { it.toImportRow() })
+                mutableRgeSearch.update {
+                    it.copy(importing = false, selectedIds = emptySet())
+                }
+                mutableMessage.value =
+                    "${result.companiesAdded} entreprise(s) créée(s) · " +
+                        "${result.qualificationsAdded} qualification(s) ajoutée(s) · " +
+                        "${result.duplicates} doublon(s) ignoré(s)."
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                mutableRgeSearch.update { it.copy(importing = false) }
+                reportError("Import RGE impossible", error)
+            }
+        }
+    }
+
     private fun validateCompany(form: CompanyForm): String? = when {
         form.name.isBlank() -> "Le nom de l'entreprise est obligatoire."
         form.siren.replace(" ", "").let { it.isNotEmpty() && !sirenRegex.matches(it) } ->
@@ -415,12 +554,13 @@ class AnnuaireViewModel(
     companion object {
         fun factory(
             repository: AnnuaireRepository,
-            publicApi: AnnuaireEntreprisesApi
+            publicApi: AnnuaireEntreprisesApi,
+            rgeApi: RgeApi
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
                 if (modelClass.isAssignableFrom(AnnuaireViewModel::class.java)) {
-                    return AnnuaireViewModel(repository, publicApi) as T
+                    return AnnuaireViewModel(repository, publicApi, rgeApi) as T
                 }
                 throw IllegalArgumentException("ViewModel inconnu : ${modelClass.name}")
             }

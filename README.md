@@ -14,16 +14,18 @@ Application Android native de recensement local des entreprises du bâtiment, de
 - Import CSV avec validation et mise à jour des entreprises existantes par SIRET.
 - Recherche à la demande dans l'API publique Recherche d'entreprises, avec filtres Construction, entreprise active et département.
 - Import manuel des résultats publics sélectionnés, avec pagination de 25 résultats et protection contre les doublons SIREN/SIRET.
+- Recherche à la demande dans la base ouverte RGE de l'ADEME et import des qualifications sélectionnées.
+- Création des entreprises RGE absentes et protection contre les doublons d'entreprises et de qualifications.
 
-L'application ne vérifie pas automatiquement les informations auprès des assureurs ou des organismes de qualification. Une date d'expiration renseignée ne constitue pas une preuve de couverture. Il faut conserver la source et la date de dernière vérification, puis contrôler les justificatifs avant toute décision.
+L'application ne vérifie pas automatiquement les informations auprès des assureurs ou des organismes de qualification. Une date d'expiration renseignée ne constitue pas une preuve de couverture. Il faut conserver la source et la date de dernière vérification, puis contrôler les justificatifs avant toute décision. Une mention RGE ne prouve pas la validité de l'assurance décennale.
 
 ## Données et confidentialité
 
 Les données sont stockées localement avec Room. La sauvegarde Android automatique est désactivée. Le champ « justificatif disponible » est déclaratif : les documents ne sont pas stockés dans l'application.
 
-Le seul accès réseau est la recherche explicitement déclenchée auprès de `https://recherche-entreprises.api.gouv.fr/search`. Les termes saisis dans les champs de recherche sont transmis à cette API publique. Aucune fiche locale, qualification, assurance ou coordonnée manuelle n'est envoyée. L'application utilise `minimal=true&include=siege` et n'importe ni dirigeants, ni finances, ni autres données secondaires.
+Les seuls accès réseau sont les recherches explicitement déclenchées auprès de `https://recherche-entreprises.api.gouv.fr/search` et de l'API ouverte ADEME `https://data.ademe.fr/data-fair/api/v1/datasets/liste-des-entreprises-rge-2/lines`. Les critères saisis sont transmis à ces API publiques. Aucune fiche locale, qualification, assurance ou coordonnée manuelle n'est envoyée. Pour l'Annuaire des Entreprises, l'application utilise `minimal=true&include=siege` et n'importe ni dirigeants, ni finances, ni autres données secondaires.
 
-Le recensement n'est pas exhaustif au premier lancement. Il doit être alimenté manuellement, par CSV ou par imports publics sélectionnés à partir de sources que l'utilisateur est autorisé à utiliser.
+Le recensement n'est pas exhaustif au premier lancement. Il doit être alimenté manuellement, par CSV ou par imports publics/RGE sélectionnés à partir de sources que l'utilisateur est autorisé à utiliser.
 
 ## Recherche dans l'Annuaire des Entreprises
 
@@ -36,6 +38,21 @@ L'écran « Rechercher dans l'Annuaire des Entreprises » utilise la [spécifica
 - Si le SIREN ou le SIRET existe déjà, l'entreprise est ignorée. Sa fiche, ses coordonnées manuelles, ses qualifications et ses assurances ne sont pas modifiées.
 - La source indique la date d'import. La date de dernière vérification reste vide tant qu'un utilisateur n'a pas contrôlé la fiche.
 - Les codes APE sont conservés ; leur libellé précis peut être complété manuellement dans les activités.
+
+## Import RGE ADEME
+
+L'écran « Importer des qualifications RGE (ADEME) » utilise la [base ouverte Liste des entreprises RGE](https://www.data.gouv.fr/datasets/liste-des-entreprises-rge), publiée sous Licence Ouverte 2.0.
+
+- La recherche combine du texte libre `q` et des filtres `qs` sur le SIRET et le code postal.
+- Un SIREN de 9 chiffres recherche les SIRET correspondants par préfixe.
+- Un département numérique de 2 ou 3 chiffres recherche les codes postaux correspondants. Pour la Corse, utiliser directement un code postal de 5 chiffres.
+- Au moins un critère est obligatoire. Chaque page contient 25 qualifications et la page suivante n'est chargée que sur action de l'utilisateur.
+- Seules les qualifications cochées sont importées.
+- Le rattachement se fait par SIRET. À défaut, une fiche existante avec le même SIREN et un SIRET encore vide peut être utilisée.
+- Une entreprise absente est créée à partir des informations publiques RGE. Une fiche existante n'est pas écrasée.
+- Une qualification est considérée comme doublon si son organisme, sa référence, sa spécialité et son échéance sont identiques. Un renouvellement avec une nouvelle échéance peut donc être ajouté.
+- Si le nom est absent dans la source, un libellé temporaire basé sur le SIRET est créé et doit être complété manuellement.
+- La source conserve le lien ADEME et, lorsqu'il existe, le lien de vérification de l'organisme. La date de vérification manuelle reste vide.
 
 ## Compilation
 
@@ -63,7 +80,7 @@ Le modèle se trouve dans [`docs/modele-import.csv`](docs/modele-import.csv). Le
 
 ## Structure
 
-- `data` : entités Room, DAO, repository, API publique et imports CSV/JSON.
+- `data` : entités Room, DAO, repository, API publiques et imports CSV/JSON.
 - `model` : filtres métier.
 - `util` : calcul des échéances et formats de date.
 - `ui` : ViewModel et écrans Jetpack Compose.

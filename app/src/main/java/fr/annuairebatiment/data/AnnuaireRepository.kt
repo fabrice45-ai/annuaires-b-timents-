@@ -5,6 +5,12 @@ import kotlinx.coroutines.flow.Flow
 
 data class PublicImportResult(val added: Int, val duplicates: Int)
 
+data class RgeImportResult(
+    val companiesAdded: Int,
+    val qualificationsAdded: Int,
+    val duplicates: Int
+)
+
 class AnnuaireRepository(private val database: AnnuaireDatabase) {
     private val dao = database.companyDao()
 
@@ -70,6 +76,37 @@ class AnnuaireRepository(private val database: AnnuaireDatabase) {
                 }
             }
             PublicImportResult(added, duplicates)
+        }
+
+    suspend fun importRge(rows: List<RgeImportRow>): RgeImportResult =
+        database.withTransaction {
+            var companiesAdded = 0
+            var qualificationsAdded = 0
+            var duplicates = 0
+            rows.forEach { row ->
+                val bySiret = dao.findBySiret(row.company.siret)
+                val incompleteMatch = if (bySiret == null && row.company.siren.isNotBlank()) {
+                    dao.findBySirenWithoutSiret(row.company.siren)
+                } else {
+                    null
+                }
+                val existing = bySiret ?: incompleteMatch
+                val companyId = if (existing == null) {
+                    dao.insertCompany(row.company).also { companiesAdded++ }
+                } else {
+                    existing.id
+                }
+                val duplicate = dao.findQualificationsForCompany(companyId).any {
+                    it.hasSameRgeIdentity(row.qualification)
+                }
+                if (duplicate) {
+                    duplicates++
+                } else {
+                    dao.insertQualification(row.qualification.copy(companyId = companyId))
+                    qualificationsAdded++
+                }
+            }
+            RgeImportResult(companiesAdded, qualificationsAdded, duplicates)
         }
 
     suspend fun import(rows: List<ImportedCompany>) {

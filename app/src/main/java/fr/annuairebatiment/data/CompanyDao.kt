@@ -24,6 +24,12 @@ interface CompanyDao {
     @Query("SELECT * FROM companies WHERE siren = :siren LIMIT 1")
     suspend fun findBySiren(siren: String): CompanyEntity?
 
+    @Query("SELECT * FROM companies WHERE siren = :siren AND siret = '' LIMIT 1")
+    suspend fun findBySirenWithoutSiret(siren: String): CompanyEntity?
+
+    @Query("SELECT * FROM qualifications WHERE companyId = :companyId")
+    suspend fun findQualificationsForCompany(companyId: Long): List<QualificationEntity>
+
     @Insert
     suspend fun insertCompany(company: CompanyEntity): Long
 

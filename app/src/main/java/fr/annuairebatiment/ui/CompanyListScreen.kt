@@ -125,6 +125,14 @@ fun CompanyListScreen(viewModel: AnnuaireViewModel) {
                 }
             }
             item {
+                OutlinedButton(
+                    onClick = viewModel::openRgeSearch,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Importer des qualifications RGE (ADEME)")
+                }
+            }
+            item {
                 Column {
                     FormField(
                         value = filter.query,
