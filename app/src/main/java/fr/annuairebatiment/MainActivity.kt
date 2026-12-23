@@ -11,7 +11,11 @@ import fr.annuairebatiment.ui.AnnuaireViewModel
 
 class MainActivity : ComponentActivity() {
     private val annuaireViewModel by viewModels<AnnuaireViewModel> {
-        AnnuaireViewModel.factory((application as AnnuaireApplication).repository)
+        val annuaireApplication = application as AnnuaireApplication
+        AnnuaireViewModel.factory(
+            annuaireApplication.repository,
+            annuaireApplication.publicApi
+        )
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

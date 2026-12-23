@@ -30,6 +30,7 @@ fun AnnuaireApp(viewModel: AnnuaireViewModel) {
         Box(modifier = Modifier.padding(padding)) {
             when (val currentScreen = screen) {
                 Screen.List -> CompanyListScreen(viewModel)
+                Screen.PublicSearch -> PublicSearchScreen(viewModel)
                 is Screen.Detail -> CompanyDetailScreen(
                     companyId = currentScreen.companyId,
                     viewModel = viewModel

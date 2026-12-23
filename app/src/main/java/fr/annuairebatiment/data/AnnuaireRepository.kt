@@ -3,6 +3,8 @@ package fr.annuairebatiment.data
 import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 
+data class PublicImportResult(val added: Int, val duplicates: Int)
+
 class AnnuaireRepository(private val database: AnnuaireDatabase) {
     private val dao = database.companyDao()
 
@@ -44,6 +46,31 @@ class AnnuaireRepository(private val database: AnnuaireDatabase) {
     }
 
     suspend fun deleteInsurance(insurance: InsuranceEntity) = dao.deleteInsurance(insurance)
+
+    suspend fun importPublicCompanies(companies: List<CompanyEntity>): PublicImportResult =
+        database.withTransaction {
+            var added = 0
+            var duplicates = 0
+            companies.forEach { company ->
+                val bySiren = if (company.siren.isNotBlank()) {
+                    dao.findBySiren(company.siren)
+                } else {
+                    null
+                }
+                val bySiret = if (bySiren == null && company.siret.isNotBlank()) {
+                    dao.findBySiret(company.siret)
+                } else {
+                    null
+                }
+                if (bySiren == null && bySiret == null) {
+                    dao.insertCompany(company)
+                    added++
+                } else {
+                    duplicates++
+                }
+            }
+            PublicImportResult(added, duplicates)
+        }
 
     suspend fun import(rows: List<ImportedCompany>) {
         database.withTransaction {
