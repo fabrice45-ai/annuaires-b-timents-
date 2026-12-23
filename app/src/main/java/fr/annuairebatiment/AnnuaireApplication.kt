@@ -1,0 +1,10 @@
+package fr.annuairebatiment
+
+import android.app.Application
+import fr.annuairebatiment.data.AnnuaireDatabase
+import fr.annuairebatiment.data.AnnuaireRepository
+
+class AnnuaireApplication : Application() {
+    val database by lazy { AnnuaireDatabase.create(this) }
+    val repository by lazy { AnnuaireRepository(database) }
+}
