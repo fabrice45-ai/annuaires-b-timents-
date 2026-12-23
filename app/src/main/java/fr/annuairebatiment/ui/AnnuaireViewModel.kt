@@ -1,0 +1,286 @@
+package fr.annuairebatiment.ui
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import fr.annuairebatiment.data.AnnuaireRepository
+import fr.annuairebatiment.data.CompanyEntity
+import fr.annuairebatiment.data.CompanyWithDetails
+import fr.annuairebatiment.data.CsvImporter
+import fr.annuairebatiment.data.InsuranceEntity
+import fr.annuairebatiment.data.QualificationEntity
+import fr.annuairebatiment.model.CompanyFilter
+import fr.annuairebatiment.model.filterCompanies
+import fr.annuairebatiment.util.isValidIsoDate
+import fr.annuairebatiment.util.parseIsoDate
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+
+sealed interface Screen {
+    data object List : Screen
+    data class Detail(val companyId: Long) : Screen
+    data class Edit(val companyId: Long?) : Screen
+}
+
+class AnnuaireViewModel(private val repository: AnnuaireRepository) : ViewModel() {
+    private val sirenRegex = Regex("\\d{9}")
+    private val siretRegex = Regex("\\d{14}")
+    private val mutableFilters = MutableStateFlow(CompanyFilter())
+    private val mutableScreen = MutableStateFlow<Screen>(Screen.List)
+    private val mutableMessage = MutableStateFlow<String?>(null)
+
+    val filters: StateFlow<CompanyFilter> = mutableFilters.asStateFlow()
+    val screen: StateFlow<Screen> = mutableScreen.asStateFlow()
+    val message: StateFlow<String?> = mutableMessage.asStateFlow()
+    val companies: StateFlow<List<CompanyWithDetails>> = combine(
+        repository.observeCompanies(),
+        mutableFilters
+    ) { companies, filter ->
+        filterCompanies(companies, filter)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = emptyList()
+    )
+
+    fun updateFilters(filter: CompanyFilter) {
+        mutableFilters.value = filter
+    }
+
+    fun showList() {
+        mutableScreen.value = Screen.List
+    }
+
+    fun openDetail(companyId: Long) {
+        mutableScreen.value = Screen.Detail(companyId)
+    }
+
+    fun openCreate() {
+        mutableScreen.value = Screen.Edit(null)
+    }
+
+    fun openEdit(companyId: Long) {
+        mutableScreen.value = Screen.Edit(companyId)
+    }
+
+    fun observeCompany(companyId: Long): Flow<CompanyWithDetails?> =
+        repository.observeCompany(companyId)
+
+    fun showMessage(message: String) {
+        mutableMessage.value = message
+    }
+
+    fun consumeMessage() {
+        mutableMessage.value = null
+    }
+
+    fun saveCompany(form: CompanyForm, existingId: Long?) {
+        val error = validateCompany(form)
+        if (error != null) {
+            mutableMessage.value = error
+            return
+        }
+        viewModelScope.launch {
+            try {
+                val siret = form.siret.replace(" ", "")
+                if (repository.siretExists(siret, existingId ?: 0L)) {
+                    mutableMessage.value = "Une entreprise avec ce SIRET existe déjà."
+                    return@launch
+                }
+                val company = CompanyEntity(
+                    id = existingId ?: 0L,
+                    name = form.name.trim(),
+                    siren = form.siren.replace(" ", ""),
+                    siret = siret,
+                    contactName = form.contactName.trim(),
+                    email = form.email.trim(),
+                    phone = form.phone.trim(),
+                    address = form.address.trim(),
+                    postalCode = form.postalCode.trim(),
+                    city = form.city.trim(),
+                    department = form.department.trim(),
+                    activities = form.activities.trim(),
+                    source = form.source.trim(),
+                    lastVerifiedEpochDay = parseIsoDate(form.lastVerified)?.toEpochDay(),
+                    updatedAtEpochDay = LocalDate.now().toEpochDay()
+                )
+                repository.saveCompany(company)
+                mutableMessage.value = if (existingId == null) {
+                    "Entreprise ajoutée."
+                } else {
+                    "Entreprise mise à jour."
+                }
+                mutableScreen.value = Screen.List
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                reportError("Enregistrement impossible", error)
+            }
+        }
+    }
+
+    fun deleteCompany(company: CompanyEntity) {
+        viewModelScope.launch {
+            try {
+                repository.deleteCompany(company)
+                mutableMessage.value = "Entreprise supprimée."
+                mutableScreen.value = Screen.List
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                reportError("Suppression impossible", error)
+            }
+        }
+    }
+
+    fun saveQualification(companyId: Long, form: QualificationForm, existingId: Long?) {
+        val error = when {
+            form.organism.isBlank() -> "L'organisme de qualification est obligatoire."
+            !isValidIsoDate(form.expiry) -> "La date d'expiration de la qualification est invalide."
+            !isValidIsoDate(form.lastVerified) -> "La date de vérification de la qualification est invalide."
+            else -> null
+        }
+        if (error != null) {
+            mutableMessage.value = error
+            return
+        }
+        viewModelScope.launch {
+            try {
+                repository.saveQualification(
+                    QualificationEntity(
+                        id = existingId ?: 0L,
+                        companyId = companyId,
+                        organism = form.organism.trim(),
+                        reference = form.reference.trim(),
+                        specialty = form.specialty.trim(),
+                        expiryEpochDay = parseIsoDate(form.expiry)?.toEpochDay(),
+                        source = form.source.trim(),
+                        lastVerifiedEpochDay = parseIsoDate(form.lastVerified)?.toEpochDay()
+                    )
+                )
+                mutableMessage.value = "Qualification enregistrée."
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                reportError("Enregistrement impossible", error)
+            }
+        }
+    }
+
+    fun deleteQualification(qualification: QualificationEntity) {
+        viewModelScope.launch {
+            try {
+                repository.deleteQualification(qualification)
+                mutableMessage.value = "Qualification supprimée."
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                reportError("Suppression impossible", error)
+            }
+        }
+    }
+
+    fun saveInsurance(companyId: Long, form: InsuranceForm, existingId: Long?) {
+        val error = when {
+            form.insurer.isBlank() -> "L'assureur est obligatoire."
+            !isValidIsoDate(form.expiry) -> "La date d'expiration de l'assurance est invalide."
+            !isValidIsoDate(form.lastVerified) -> "La date de vérification de l'assurance est invalide."
+            else -> null
+        }
+        if (error != null) {
+            mutableMessage.value = error
+            return
+        }
+        viewModelScope.launch {
+            try {
+                repository.saveInsurance(
+                    InsuranceEntity(
+                        id = existingId ?: 0L,
+                        companyId = companyId,
+                        insurer = form.insurer.trim(),
+                        contractReference = form.contractReference.trim(),
+                        guarantees = form.guarantees.trim(),
+                        expiryEpochDay = parseIsoDate(form.expiry)?.toEpochDay(),
+                        source = form.source.trim(),
+                        lastVerifiedEpochDay = parseIsoDate(form.lastVerified)?.toEpochDay(),
+                        documentAvailable = form.documentAvailable
+                    )
+                )
+                mutableMessage.value = "Assurance enregistrée."
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                reportError("Enregistrement impossible", error)
+            }
+        }
+    }
+
+    fun deleteInsurance(insurance: InsuranceEntity) {
+        viewModelScope.launch {
+            try {
+                repository.deleteInsurance(insurance)
+                mutableMessage.value = "Assurance supprimée."
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                reportError("Suppression impossible", error)
+            }
+        }
+    }
+
+    fun importCsv(content: String) {
+        viewModelScope.launch {
+            try {
+                val rows = CsvImporter.parse(content)
+                repository.import(rows)
+                mutableMessage.value = if (rows.size > 1) {
+                    "${rows.size} entreprises importées."
+                } else {
+                    "${rows.size} entreprise importée."
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: IllegalArgumentException) {
+                mutableMessage.value = error.message ?: "Le fichier CSV est invalide."
+            } catch (error: Exception) {
+                reportError("Import impossible", error)
+            }
+        }
+    }
+
+    private fun validateCompany(form: CompanyForm): String? = when {
+        form.name.isBlank() -> "Le nom de l'entreprise est obligatoire."
+        form.siren.replace(" ", "").let { it.isNotEmpty() && !sirenRegex.matches(it) } ->
+            "Le SIREN doit contenir 9 chiffres."
+        form.siret.replace(" ", "").let { it.isNotEmpty() && !siretRegex.matches(it) } ->
+            "Le SIRET doit contenir 14 chiffres."
+        !isValidIsoDate(form.lastVerified) -> "La date de vérification est invalide. Format : AAAA-MM-JJ."
+        else -> null
+    }
+
+    private fun reportError(prefix: String, error: Exception) {
+        val detail = error.message?.takeIf { it.isNotBlank() }
+        mutableMessage.value = if (detail == null) prefix else "$prefix : $detail"
+    }
+
+    companion object {
+        fun factory(repository: AnnuaireRepository): ViewModelProvider.Factory =
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                    if (modelClass.isAssignableFrom(AnnuaireViewModel::class.java)) {
+                        return AnnuaireViewModel(repository) as T
+                    }
+                    throw IllegalArgumentException("ViewModel inconnu : ${modelClass.name}")
+                }
+            }
+    }
+}
