@@ -11,6 +11,11 @@ data class RgeImportResult(
     val duplicates: Int
 )
 
+fun RgeImportResult.toUserMessage(): String =
+    "$companiesAdded entreprise(s) créée(s) · " +
+        "$qualificationsAdded qualification(s) ajoutée(s) · " +
+        "$duplicates doublon(s) ignoré(s)."
+
 class AnnuaireRepository(private val database: AnnuaireDatabase) {
     private val dao = database.companyDao()
 

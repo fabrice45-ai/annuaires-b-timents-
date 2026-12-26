@@ -30,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import fr.annuairebatiment.data.InsuranceEntity
 import fr.annuairebatiment.data.QualificationEntity
+import fr.annuairebatiment.data.displayRgeSpecialty
 import fr.annuairebatiment.util.expiryStatus
 import fr.annuairebatiment.util.formatEpochDay
 
@@ -220,7 +221,7 @@ private fun QualificationCard(
                 Spacer(modifier = Modifier.width(8.dp))
                 StatusChip(status = expiryStatus(qualification.expiryEpochDay))
             }
-            InfoRow("Spécialité", qualification.specialty)
+            InfoRow("Spécialité", qualification.displayRgeSpecialty())
             InfoRow("Référence", qualification.reference)
             InfoRow("Expiration", formatEpochDay(qualification.expiryEpochDay))
             InfoRow("Source", qualification.source)

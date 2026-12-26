@@ -150,6 +150,24 @@ fun RgeSearchScreen(viewModel: AnnuaireViewModel) {
                     }
                 }
             }
+            if (state.importResult != null) {
+                item {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text(
+                                text = "Résultat du dernier import",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = state.importResult.orEmpty(),
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
+                        }
+                    }
+                }
+            }
             if (state.nextUrl != null) {
                 item {
                     OutlinedButton(
@@ -210,6 +228,16 @@ private fun RgeQualificationCard(
                         .joinToString(" ")
                 )
                 InfoRow("Qualification", qualification.qualificationName)
+                if (qualification.isQualificationNameRestored || qualification.hasUnresolvedQualificationName) {
+                    InfoRow(
+                        "Libellé",
+                        if (qualification.hasUnresolvedQualificationName) {
+                            "Des caractères de la source restent à vérifier sur le lien officiel."
+                        } else {
+                            "Guillemets et apostrophes restaurés ; vérifier le lien officiel."
+                        }
+                    )
+                }
                 InfoRow(
                     "Organisme et certificat",
                     listOf(qualification.organism, qualification.certificateName, qualification.qualificationCode)

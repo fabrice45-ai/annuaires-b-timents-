@@ -6,6 +6,19 @@ import java.net.URLEncoder
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
 
+private val rgeApostropheRegex = Regex("(?<=\\p{L})\\?(?=\\p{L})")
+private val rgeQuotedTextRegex = Regex("\\?([\\p{L}][^?\\r\\n]*[\\p{L}])\\?")
+
+fun normalizeRgeQualificationName(value: String): String {
+    val apostrophesRestored = value.replace(rgeApostropheRegex, "'")
+    return rgeQuotedTextRegex.replace(apostrophesRestored) { match ->
+        "\"${match.groupValues[1]}\""
+    }
+}
+
+fun QualificationEntity.displayRgeSpecialty(): String =
+    if (organism.startsWith("RGE · ")) normalizeRgeQualificationName(specialty) else specialty
+
 data class RgeQuery(
     val text: String = "",
     val siret: String = "",
@@ -61,6 +74,7 @@ data class RgeQualification(
     val activity: String,
     val qualificationCode: String,
     val qualificationName: String,
+    val sourceQualificationName: String = qualificationName,
     val certificateName: String,
     val organism: String,
     val domain: String,
@@ -68,6 +82,12 @@ data class RgeQualification(
     val endDate: String,
     val qualificationUrl: String
 ) {
+    val isQualificationNameRestored: Boolean
+        get() = qualificationName != sourceQualificationName
+
+    val hasUnresolvedQualificationName: Boolean
+        get() = qualificationName.contains('?')
+
     fun toImportRow(importDate: LocalDate = LocalDate.now()): RgeImportRow {
         val company = CompanyEntity(
             name = companyName,
@@ -85,6 +105,11 @@ data class RgeQualification(
             lastVerifiedEpochDay = null,
             updatedAtEpochDay = importDate.toEpochDay()
         )
+        val sourceNote = when {
+            hasUnresolvedQualificationName -> "libellé source à vérifier"
+            isQualificationNameRestored -> "libellé nettoyé"
+            else -> ""
+        }
         val qualification = QualificationEntity(
             companyId = 0,
             organism = "RGE · ${organism.ifBlank { "Organisme non renseigné" }}",
@@ -93,7 +118,7 @@ data class RgeQualification(
                 .joinToString(" · "),
             specialty = qualificationName.ifBlank { domain },
             expiryEpochDay = parseRgeDate(endDate),
-            source = listOf("ADEME RGE", qualificationUrl)
+            source = listOf("ADEME RGE", sourceNote, qualificationUrl)
                 .filter { it.isNotBlank() }
                 .joinToString(" · "),
             lastVerifiedEpochDay = null
@@ -125,6 +150,8 @@ object RgeJsonParser {
             val id = item.text("_id")
                 .ifBlank { item.text("_i") }
                 .ifBlank { "$siret-${item.text("code_qualification")}-$index" }
+            val sourceQualificationName = item.text("nom_qualification")
+                .ifBlank { item.text("domaine") }
             RgeQualification(
                 id = id,
                 siret = siret,
@@ -135,7 +162,8 @@ object RgeJsonParser {
                 department = departmentFromPostalCode(postalCode),
                 activity = item.text("meta_domaine"),
                 qualificationCode = item.text("code_qualification"),
-                qualificationName = item.text("nom_qualification").ifBlank { item.text("domaine") },
+                qualificationName = normalizeRgeQualificationName(sourceQualificationName),
+                sourceQualificationName = sourceQualificationName,
                 certificateName = item.text("nom_certificat"),
                 organism = item.text("organisme"),
                 domain = item.text("domaine"),
@@ -173,5 +201,5 @@ fun departmentFromPostalCode(postalCode: String): String = when {
 fun QualificationEntity.hasSameRgeIdentity(other: QualificationEntity): Boolean =
     organism == other.organism &&
         reference == other.reference &&
-        specialty == other.specialty &&
+        normalizeRgeQualificationName(specialty) == normalizeRgeQualificationName(other.specialty) &&
         expiryEpochDay == other.expiryEpochDay

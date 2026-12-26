@@ -53,6 +53,9 @@ L'écran « Importer des qualifications RGE (ADEME) » utilise la [base ouverte 
 - Une qualification est considérée comme doublon si son organisme, sa référence, sa spécialité et son échéance sont identiques. Un renouvellement avec une nouvelle échéance peut donc être ajouté.
 - Si le nom est absent dans la source, un libellé temporaire basé sur le SIRET est créé et doit être complété manuellement.
 - La source conserve le lien ADEME et, lorsqu'il existe, le lien de vérification de l'organisme. La date de vérification manuelle reste vide.
+- Lorsque la source ADEME a remplacé des guillemets ou apostrophes par `?`, l'application restaure uniquement les paires de guillemets et les apostrophes entre lettres, conformément à la nomenclature officielle de l'organisme. Le libellé brut reste visible dans le résultat de recherche et une note « libellé nettoyé » est conservée dans la source. Un `?` non apparié n'est pas deviné : il est conservé et signalé.
+- Les anciens libellés RGE sont affichés et comparés sous leur forme normalisée, afin de ne pas créer de doublon après une correction d'affichage.
+- Le résultat chiffré du dernier import reste affiché dans l'écran RGE jusqu'à la prochaine recherche.
 
 ## Compilation
 
