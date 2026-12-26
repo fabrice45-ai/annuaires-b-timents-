@@ -15,6 +15,7 @@ import fr.annuairebatiment.data.RgeApi
 import fr.annuairebatiment.data.RgeQualification
 import fr.annuairebatiment.data.RgeQuery
 import fr.annuairebatiment.data.QualificationEntity
+import fr.annuairebatiment.data.toUserMessage
 import fr.annuairebatiment.model.CompanyFilter
 import fr.annuairebatiment.model.filterCompanies
 import fr.annuairebatiment.util.isValidIsoDate
@@ -65,7 +66,8 @@ data class RgeSearchState(
     val selectedIds: Set<String> = emptySet(),
     val total: Int = 0,
     val nextUrl: String? = null,
-    val page: Int = 1
+    val page: Int = 1,
+    val importResult: String? = null
 )
 
 class AnnuaireViewModel(
@@ -448,7 +450,9 @@ class AnnuaireViewModel(
             mutableMessage.value = error.message ?: "Les critères de recherche sont invalides."
             return
         }
-        mutableRgeSearch.update { it.copy(loading = true, searched = true, page = 1) }
+        mutableRgeSearch.update {
+            it.copy(loading = true, searched = true, page = 1, importResult = null)
+        }
         viewModelScope.launch {
             try {
                 val result = rgeApi.search(query)
@@ -516,17 +520,18 @@ class AnnuaireViewModel(
             mutableMessage.value = "Sélectionnez au moins une qualification à importer."
             return
         }
-        mutableRgeSearch.update { it.copy(importing = true) }
+        mutableRgeSearch.update { it.copy(importing = true, importResult = null) }
         viewModelScope.launch {
             try {
                 val result = repository.importRge(selected.map { it.toImportRow() })
+                val message = result.toUserMessage()
                 mutableRgeSearch.update {
-                    it.copy(importing = false, selectedIds = emptySet())
+                    it.copy(
+                        importing = false,
+                        selectedIds = emptySet(),
+                        importResult = message
+                    )
                 }
-                mutableMessage.value =
-                    "${result.companiesAdded} entreprise(s) créée(s) · " +
-                        "${result.qualificationsAdded} qualification(s) ajoutée(s) · " +
-                        "${result.duplicates} doublon(s) ignoré(s)."
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {

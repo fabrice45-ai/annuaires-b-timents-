@@ -3,6 +3,7 @@ package fr.annuairebatiment.ui
 import fr.annuairebatiment.data.CompanyEntity
 import fr.annuairebatiment.data.InsuranceEntity
 import fr.annuairebatiment.data.QualificationEntity
+import fr.annuairebatiment.data.displayRgeSpecialty
 import java.time.LocalDate
 
 data class CompanyForm(
@@ -56,7 +57,7 @@ data class QualificationForm(
             return QualificationForm(
                 organism = qualification.organism,
                 reference = qualification.reference,
-                specialty = qualification.specialty,
+                specialty = qualification.displayRgeSpecialty(),
                 expiry = qualification.expiryEpochDay.toIsoDate(),
                 source = qualification.source,
                 lastVerified = qualification.lastVerifiedEpochDay.toIsoDate()
