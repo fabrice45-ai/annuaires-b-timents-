@@ -41,6 +41,7 @@ fun filterCompanies(
         company.siret,
         company.contactName,
         company.city,
+        company.postalCode,
         company.activities
     ).any { it.contains(filter.query.trim(), ignoreCase = true) }
     val departmentMatches = filter.department.isBlank() ||

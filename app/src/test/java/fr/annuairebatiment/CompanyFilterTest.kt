@@ -26,6 +26,16 @@ class CompanyFilterTest {
     }
 
     @Test
+    fun `la recherche accepte un code postal`() {
+        val companies = listOf(
+            details(id = 1, name = "Dupont Couverture", postalCode = "73000"),
+            details(id = 2, name = "Martin Plomberie", postalCode = "75001")
+        )
+        val result = filterCompanies(companies, CompanyFilter(query = "73000"), today)
+        assertEquals(listOf(1L), result.map { it.company.id })
+    }
+
+    @Test
     fun `le filtre assurance détecte une échéance proche`() {
         val companies = listOf(
             details(
@@ -69,6 +79,7 @@ class CompanyFilterTest {
         id: Long,
         name: String,
         city: String = "",
+        postalCode: String = "",
         insuranceExpiry: Long? = null,
         qualificationExpiry: Long? = null
     ): CompanyWithDetails = CompanyWithDetails(
@@ -76,6 +87,7 @@ class CompanyFilterTest {
             id = id,
             name = name,
             city = city,
+            postalCode = postalCode,
             updatedAtEpochDay = today.toEpochDay()
         ),
         qualifications = if (qualificationExpiry == null) {

@@ -4,7 +4,7 @@ Application Android native de recensement local des entreprises du bâtiment, de
 
 ## Fonctionnalités
 
-- Annuaire hors ligne avec recherche par nom, SIREN, SIRET, contact, ville ou activité.
+- Annuaire hors ligne avec recherche par nom, SIREN, SIRET, contact, ville, code postal ou activité.
 - Filtres par département, activité, qualification et état de l'assurance.
 - Fiche entreprise avec coordonnées, activités, source et date de vérification.
 - Qualifications multiples : organisme, référence, spécialité, échéance et source.
@@ -18,6 +18,17 @@ Application Android native de recensement local des entreprises du bâtiment, de
 - Création des entreprises RGE absentes et protection contre les doublons d'entreprises et de qualifications.
 
 L'application ne vérifie pas automatiquement les informations auprès des assureurs ou des organismes de qualification. Une date d'expiration renseignée ne constitue pas une preuve de couverture. Il faut conserver la source et la date de dernière vérification, puis contrôler les justificatifs avant toute décision. Une mention RGE ne prouve pas la validité de l'assurance décennale.
+
+## Accueil artisanal
+
+Le premier écran propose une présentation plus visuelle pour les particuliers, sans changer les autres écrans :
+
+- recherche unique par nom, SIRET, ville, activité ou code postal, avec filtres détaillés repliables ;
+- raccourcis vers les fonctions existantes : annuaire public, import RGE, import CSV et aide ;
+- cartes avec avatar, activité, statuts en langage courant et accès direct à la fiche ;
+- palette crème avec des couleurs terracotta et sauge assombries pour les contrastes, composants arrondis et typographie Lato.
+
+Les polices Lato sont distribuées sous SIL Open Font License ; le texte de la licence est conservé dans `app/src/main/res/raw/lato_ofl.txt`.
 
 ## Données et confidentialité
 
