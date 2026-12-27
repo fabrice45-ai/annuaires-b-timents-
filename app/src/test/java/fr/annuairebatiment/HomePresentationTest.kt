@@ -28,18 +28,22 @@ class HomePresentationTest {
     }
 
     @Test
-    fun `les statuts RGE restent explicites`() {
-        assertEquals("RGE à jour", homeQualificationLabel(ExpiryStatus.VALID))
-        assertEquals("RGE : bientôt", homeQualificationLabel(ExpiryStatus.EXPIRING_SOON))
-        assertEquals("RGE expiré", homeQualificationLabel(ExpiryStatus.EXPIRED))
-        assertEquals("RGE à vérifier", homeQualificationLabel(ExpiryStatus.UNKNOWN))
+    fun `les statuts de qualifications distinguent le RGE`() {
+        assertEquals("RGE à jour", homeQualificationLabel(ExpiryStatus.VALID, true))
+        assertEquals("RGE : bientôt", homeQualificationLabel(ExpiryStatus.EXPIRING_SOON, true))
+        assertEquals("RGE expiré", homeQualificationLabel(ExpiryStatus.EXPIRED, true))
+        assertEquals("RGE à vérifier", homeQualificationLabel(ExpiryStatus.UNKNOWN, true))
+        assertEquals("Qualifications à jour", homeQualificationLabel(ExpiryStatus.VALID, false))
+        assertEquals("Qualifications : bientôt", homeQualificationLabel(ExpiryStatus.EXPIRING_SOON, false))
+        assertEquals("Qualifications expirées", homeQualificationLabel(ExpiryStatus.EXPIRED, false))
+        assertEquals("Qualifications à vérifier", homeQualificationLabel(ExpiryStatus.UNKNOWN, false))
     }
 
     @Test
     fun `les compteurs accordent les libellés`() {
-        assertEquals("Aucun label RGE", qualificationCountLabel(0))
-        assertEquals("1 label RGE", qualificationCountLabel(1))
-        assertEquals("2 labels RGE", qualificationCountLabel(2))
+        assertEquals("Aucune qualification", qualificationCountLabel(0))
+        assertEquals("1 qualification", qualificationCountLabel(1))
+        assertEquals("2 qualifications", qualificationCountLabel(2))
         assertEquals("0 assurance", insuranceCountLabel(0))
         assertEquals("1 assurance", insuranceCountLabel(1))
         assertEquals("2 assurances", insuranceCountLabel(2))

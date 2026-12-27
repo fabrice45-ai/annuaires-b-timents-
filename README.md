@@ -32,6 +32,8 @@ Les polices Lato sont distribuées sous SIL Open Font License ; le texte de la l
 
 Les APK de debug utilisent le package `fr.annuairebatiment.debug`, le suffixe de version `-debug` et le libellé « Annuaire Bâtiment Debug ». Leur espace de données Room est distinct et vide au premier lancement : ils peuvent être testés à côté de l’application `fr.annuairebatiment` sans la désinstaller ni écraser ses fiches.
 
+Sur une base Debug vide, un jeu initial public charge les deux établissements ABAC INGENIERIE : 21 qualifications OPQIBI pour le siège et 2 RGE probatoires pour Barberaz, avec les sources ADEME, OPQIBI et le site de l’entreprise. L’assureur **L’AUXILIAIRE BTP** est enregistré comme mentionné par OPQIBI, avec garanties, couverture et échéance à vérifier. Aucune date de vérification manuelle ou d’expiration d’assurance n’est inventée. Une base Debug non vide n’est pas écrasée et la version release ne contient pas ce jeu initial.
+
 ## Données et confidentialité
 
 Les données sont stockées localement avec Room. La sauvegarde Android automatique est désactivée. Le champ « justificatif disponible » est déclaratif : les documents ne sont pas stockés dans l'application.

@@ -455,17 +455,17 @@ fun homeInsuranceLabel(status: ExpiryStatus): String = when (status) {
     ExpiryStatus.UNKNOWN -> "Assurance à voir"
 }
 
-fun homeQualificationLabel(status: ExpiryStatus): String = when (status) {
-    ExpiryStatus.VALID -> "RGE à jour"
-    ExpiryStatus.EXPIRING_SOON -> "RGE : bientôt"
-    ExpiryStatus.EXPIRED -> "RGE expiré"
-    ExpiryStatus.UNKNOWN -> "RGE à vérifier"
+fun homeQualificationLabel(status: ExpiryStatus, rgeOnly: Boolean): String = when (status) {
+    ExpiryStatus.VALID -> if (rgeOnly) "RGE à jour" else "Qualifications à jour"
+    ExpiryStatus.EXPIRING_SOON -> if (rgeOnly) "RGE : bientôt" else "Qualifications : bientôt"
+    ExpiryStatus.EXPIRED -> if (rgeOnly) "RGE expiré" else "Qualifications expirées"
+    ExpiryStatus.UNKNOWN -> if (rgeOnly) "RGE à vérifier" else "Qualifications à vérifier"
 }
 
 fun qualificationCountLabel(count: Int): String = when (count) {
-    0 -> "Aucun label RGE"
-    1 -> "1 label RGE"
-    else -> "$count labels RGE"
+    0 -> "Aucune qualification"
+    1 -> "1 qualification"
+    else -> "$count qualifications"
 }
 
 fun insuranceCountLabel(count: Int): String = when (count) {

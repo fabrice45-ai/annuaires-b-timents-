@@ -470,6 +470,9 @@ private fun CompanyCard(details: CompanyWithDetails, onClick: () -> Unit) {
     val qualificationStatus = overallExpiryStatus(
         details.qualifications.map { it.expiryEpochDay }
     )
+    val rgeOnly = details.qualifications.isNotEmpty() && details.qualifications.all {
+        it.organism.contains("RGE", ignoreCase = true)
+    }
     val insuranceStatus = overallExpiryStatus(
         details.insurances.map { it.expiryEpochDay }
     )
@@ -519,7 +522,7 @@ private fun CompanyCard(details: CompanyWithDetails, onClick: () -> Unit) {
             if (details.qualifications.isNotEmpty()) {
                 HomeStatusChip(
                     status = qualificationStatus,
-                    label = homeQualificationLabel(qualificationStatus)
+                    label = homeQualificationLabel(qualificationStatus, rgeOnly)
                 )
             }
             HomeStatusChip(
