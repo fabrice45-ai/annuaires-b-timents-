@@ -30,6 +30,8 @@ Le premier écran propose une présentation plus visuelle pour les particuliers,
 
 Les polices Lato sont distribuées sous SIL Open Font License ; le texte de la licence est conservé dans `app/src/main/res/raw/lato_ofl.txt`.
 
+Les APK de debug utilisent le package `fr.annuairebatiment.debug` et le suffixe de version `-debug`. Leur espace de données Room est distinct et vide au premier lancement : ils peuvent être testés à côté de l’application `fr.annuairebatiment` sans la désinstaller ni écraser ses fiches.
+
 ## Données et confidentialité
 
 Les données sont stockées localement avec Room. La sauvegarde Android automatique est désactivée. Le champ « justificatif disponible » est déclaratif : les documents ne sont pas stockés dans l'application.
