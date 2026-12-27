@@ -19,13 +19,14 @@ Application Android native de recensement local des entreprises du bâtiment, de
 
 L'application ne vérifie pas automatiquement les informations auprès des assureurs ou des organismes de qualification. Une date d'expiration renseignée ne constitue pas une preuve de couverture. Il faut conserver la source et la date de dernière vérification, puis contrôler les justificatifs avant toute décision. Une mention RGE ne prouve pas la validité de l'assurance décennale.
 
-## Accueil artisanal
+## Accueil et fiche artisanaux
 
-Le premier écran propose une présentation plus visuelle pour les particuliers, sans changer les autres écrans :
+L’accueil et la fiche entreprise proposent une présentation plus visuelle pour les particuliers ; les autres écrans conservent leur présentation actuelle :
 
 - recherche unique par nom, SIRET, ville, activité ou code postal, avec filtres détaillés repliables ;
 - raccourcis vers les fonctions existantes : annuaire public, import RGE, import CSV et aide ;
 - cartes avec avatar, activité, statuts en langage courant et accès direct à la fiche ;
+- fiche avec actions « Appeler » et « E-mail », coordonnées, qualifications repliables, assurances sourcées et informations officielles dépliables ;
 - palette crème avec des couleurs terracotta et sauge assombries pour les contrastes, composants arrondis et typographie Lato.
 
 Les polices Lato sont distribuées sous SIL Open Font License ; le texte de la licence est conservé dans `app/src/main/res/raw/lato_ofl.txt`.
