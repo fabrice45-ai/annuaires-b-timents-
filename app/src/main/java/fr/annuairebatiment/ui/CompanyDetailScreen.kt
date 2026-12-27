@@ -501,11 +501,11 @@ private fun QualificationCard(
                 "Dernière vérification",
                 formatEpochDay(qualification.lastVerifiedEpochDay)
             )
-        }
-        Row {
-            TextButton(onClick = onEdit) { Text("Modifier") }
-            TextButton(onClick = onDelete) {
-                Text("Supprimer", color = WarmColors.Red)
+            Row {
+                TextButton(onClick = onEdit) { Text("Modifier") }
+                TextButton(onClick = onDelete) {
+                    Text("Supprimer", color = WarmColors.Red)
+                }
             }
         }
     }
