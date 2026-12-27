@@ -12,6 +12,9 @@ import fr.annuairebatiment.data.InsuranceEntity
 import fr.annuairebatiment.data.PublicCompany
 import fr.annuairebatiment.data.PublicCompanyQuery
 import fr.annuairebatiment.data.RgeApi
+import fr.annuairebatiment.data.RgeDepartmentImporter
+import fr.annuairebatiment.data.RgeDepartmentResult
+import fr.annuairebatiment.data.RgePage
 import fr.annuairebatiment.data.RgeQualification
 import fr.annuairebatiment.data.RgeQuery
 import fr.annuairebatiment.data.QualificationEntity
@@ -20,6 +23,7 @@ import fr.annuairebatiment.model.filterCompanies
 import fr.annuairebatiment.util.isValidIsoDate
 import fr.annuairebatiment.util.parseIsoDate
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -68,6 +72,16 @@ data class RgeSearchState(
     val page: Int = 1
 )
 
+data class RgeDepartmentState(
+    val location: String = "",
+    val loading: Boolean = false,
+    val importing: Boolean = false,
+    val pendingTotal: Int? = null,
+    val processed: Int = 0,
+    val total: Int = 0,
+    val result: RgeDepartmentResult? = null
+)
+
 class AnnuaireViewModel(
     private val repository: AnnuaireRepository,
     private val publicApi: AnnuaireEntreprisesApi,
@@ -80,12 +94,17 @@ class AnnuaireViewModel(
     private val mutableMessage = MutableStateFlow<String?>(null)
     private val mutablePublicSearch = MutableStateFlow(PublicSearchState())
     private val mutableRgeSearch = MutableStateFlow(RgeSearchState())
+    private val mutableRgeDepartment = MutableStateFlow(RgeDepartmentState())
+    private val departmentImporter = RgeDepartmentImporter(rgeApi, repository)
+    private var pendingDepartmentPage: RgePage? = null
+    private var departmentJob: Job? = null
 
     val filters: StateFlow<CompanyFilter> = mutableFilters.asStateFlow()
     val screen: StateFlow<Screen> = mutableScreen.asStateFlow()
     val message: StateFlow<String?> = mutableMessage.asStateFlow()
     val publicSearch: StateFlow<PublicSearchState> = mutablePublicSearch.asStateFlow()
     val rgeSearch: StateFlow<RgeSearchState> = mutableRgeSearch.asStateFlow()
+    val rgeDepartment: StateFlow<RgeDepartmentState> = mutableRgeDepartment.asStateFlow()
     val companies: StateFlow<List<CompanyWithDetails>> = combine(
         repository.observeCompanies(),
         mutableFilters
@@ -420,6 +439,111 @@ class AnnuaireViewModel(
                 reportError("Import impossible", error)
             }
         }
+    }
+
+    fun updateRgeDepartmentLocation(location: String) {
+        departmentJob?.cancel()
+        departmentJob = null
+        pendingDepartmentPage = null
+        mutableRgeDepartment.update {
+            it.copy(
+                location = location,
+                loading = false,
+                importing = false,
+                pendingTotal = null,
+                processed = 0,
+                total = 0,
+                result = null
+            )
+        }
+    }
+
+    fun prepareRgeDepartmentImport() {
+        val state = mutableRgeDepartment.value
+        if (state.loading || state.importing) return
+        val query = RgeQuery(location = state.location, pageSize = 10_000)
+        try {
+            query.toUrl(RgeApi.DEFAULT_ENDPOINT)
+        } catch (error: IllegalArgumentException) {
+            mutableMessage.value = error.message ?: "Le département ou le code postal est invalide."
+            return
+        }
+        departmentJob?.cancel()
+        pendingDepartmentPage = null
+        mutableRgeDepartment.update {
+            it.copy(loading = true, pendingTotal = null, processed = 0, total = 0, result = null)
+        }
+        departmentJob = viewModelScope.launch {
+            try {
+                val page = departmentImporter.firstPage(query)
+                if (page.total == 0) {
+                    pendingDepartmentPage = null
+                    mutableRgeDepartment.update { it.copy(loading = false, pendingTotal = null) }
+                    mutableMessage.value = "Aucune qualification RGE ne correspond à cette zone."
+                } else {
+                    pendingDepartmentPage = page
+                    mutableRgeDepartment.update {
+                        it.copy(loading = false, pendingTotal = page.total, total = page.total)
+                    }
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                pendingDepartmentPage = null
+                mutableRgeDepartment.update { it.copy(loading = false, pendingTotal = null) }
+                reportError("Comptage RGE impossible", error)
+            }
+        }
+    }
+
+    fun confirmRgeDepartmentImport() {
+        val firstPage = pendingDepartmentPage ?: return
+        val state = mutableRgeDepartment.value
+        if (state.loading || state.importing) return
+        mutableRgeDepartment.update {
+            it.copy(importing = true, processed = 0, total = firstPage.total, result = null)
+        }
+        departmentJob = viewModelScope.launch {
+            try {
+                val result = departmentImporter.import(firstPage) { progress ->
+                    mutableRgeDepartment.update {
+                        it.copy(processed = progress.processed, total = progress.total)
+                    }
+                }
+                pendingDepartmentPage = null
+                mutableRgeDepartment.update {
+                    it.copy(importing = false, processed = result.processed, result = result)
+                }
+                mutableMessage.value =
+                    "Import départemental terminé : ${result.companiesAdded} entreprise(s) créée(s) · " +
+                        "${result.qualificationsAdded} qualification(s) ajoutée(s) · " +
+                        "${result.duplicates} doublon(s) ignoré(s)."
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                pendingDepartmentPage = null
+                mutableRgeDepartment.update { it.copy(importing = false, pendingTotal = null) }
+                reportError("Import départemental impossible", error)
+            }
+        }
+    }
+
+    fun cancelRgeDepartmentImport() {
+        val wasActive = departmentJob?.isActive == true
+        departmentJob?.cancel()
+        departmentJob = null
+        pendingDepartmentPage = null
+        mutableRgeDepartment.update {
+            it.copy(loading = false, importing = false, pendingTotal = null)
+        }
+        if (wasActive) {
+            mutableMessage.value = "Import départemental annulé."
+        }
+    }
+
+    fun closeRgeSearch() {
+        cancelRgeDepartmentImport()
+        showList()
     }
 
     fun updateRgeText(text: String) {

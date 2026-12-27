@@ -62,8 +62,8 @@ L'écran « Importer des qualifications RGE (ADEME) » utilise la [base ouverte 
 - La recherche combine du texte libre `q` et des filtres `qs` sur le SIRET et le code postal.
 - Un SIREN de 9 chiffres recherche les SIRET correspondants par préfixe.
 - Un département numérique de 2 ou 3 chiffres recherche les codes postaux correspondants. Pour la Corse, utiliser directement un code postal de 5 chiffres.
-- Au moins un critère est obligatoire. Chaque page contient 25 qualifications et la page suivante n'est chargée que sur action de l'utilisateur.
-- Seules les qualifications cochées sont importées.
+- Au moins un critère est obligatoire. En recherche unitaire, chaque page contient 25 qualifications et la page suivante n'est chargée que sur action de l'utilisateur ; seules les qualifications cochées sont importées.
+- L'import par département ou code postal affiche d'abord le volume trouvé, puis demande une confirmation. Il traite séquentiellement des pages de 10 000 qualifications avec progression et annulation, sans écraser les fiches existantes et en ignorant les doublons.
 - Le rattachement se fait par SIRET. À défaut, une fiche existante avec le même SIREN et un SIRET encore vide peut être utilisée.
 - Une entreprise absente est créée à partir des informations publiques RGE. Une fiche existante n'est pas écrasée.
 - Une qualification est considérée comme doublon si son organisme, sa référence, sa spécialité et son échéance sont identiques. Un renouvellement avec une nouvelle échéance peut donc être ajouté.

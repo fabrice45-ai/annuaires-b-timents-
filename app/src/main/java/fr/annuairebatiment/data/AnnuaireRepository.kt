@@ -11,7 +11,7 @@ data class RgeImportResult(
     val duplicates: Int
 )
 
-class AnnuaireRepository(private val database: AnnuaireDatabase) {
+class AnnuaireRepository(private val database: AnnuaireDatabase) : RgeBatchImporter {
     private val dao = database.companyDao()
 
     fun observeCompanies(): Flow<List<CompanyWithDetails>> = dao.observeCompanies()
@@ -78,7 +78,7 @@ class AnnuaireRepository(private val database: AnnuaireDatabase) {
             PublicImportResult(added, duplicates)
         }
 
-    suspend fun importRge(rows: List<RgeImportRow>): RgeImportResult =
+    override suspend fun importRge(rows: List<RgeImportRow>): RgeImportResult =
         database.withTransaction {
             var companiesAdded = 0
             var qualificationsAdded = 0

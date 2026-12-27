@@ -9,9 +9,11 @@ import java.time.format.DateTimeParseException
 data class RgeQuery(
     val text: String = "",
     val siret: String = "",
-    val location: String = ""
+    val location: String = "",
+    val pageSize: Int = 25
 ) {
     fun toUrl(endpoint: String): String {
+        require(pageSize in 1..10_000) { "La taille de page doit être comprise entre 1 et 10000." }
         val normalizedSiret = siret.replace(" ", "")
         val normalizedLocation = location.replace(" ", "")
         require(text.isNotBlank() || normalizedSiret.isNotBlank() || normalizedLocation.isNotBlank()) {
@@ -30,7 +32,7 @@ data class RgeQuery(
             "Utilisez un département de 2 ou 3 chiffres, ou un code postal de 5 chiffres."
         }
 
-        val parameters = mutableListOf("size=25")
+        val parameters = mutableListOf("size=$pageSize")
         if (text.isNotBlank()) parameters.add("q=${encode(text.trim())}")
         val clauses = mutableListOf<String>()
         if (normalizedSiret.isNotEmpty()) {
