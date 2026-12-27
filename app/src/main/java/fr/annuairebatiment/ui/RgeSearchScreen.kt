@@ -61,7 +61,7 @@ fun RgeSearchScreen(viewModel: AnnuaireViewModel) {
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                SectionTitle(title = "Import par département")
+                SectionTitle(title = "Import RGE en volume")
             }
             item {
                 Text(
@@ -86,6 +86,22 @@ fun RgeSearchScreen(viewModel: AnnuaireViewModel) {
                     Text(if (department.loading) "Comptage…" else "Vérifier le volume")
                 }
             }
+            item {
+                OutlinedButton(
+                    onClick = viewModel::prepareRgeNationalImport,
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy
+                ) {
+                    Text("Préparer l’import France entière")
+                }
+            }
+            item {
+                Text(
+                    text = "Le volume national sera affiché avant confirmation. Prévois du stockage, du réseau et du temps.",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             if (department.loading) {
                 item {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -105,6 +121,14 @@ fun RgeSearchScreen(viewModel: AnnuaireViewModel) {
                                 style = MaterialTheme.typography.bodyMedium,
                                 modifier = Modifier.padding(top = 8.dp)
                             )
+                            if (department.location == "France entière") {
+                                Text(
+                                    text = "Import long et volumineux : plusieurs dizaines de Mo. Les pages déjà traitées sont conservées si tu annules.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.padding(top = 8.dp)
+                                )
+                            }
                             Text(
                                 text = "Source : ADEME · Licence Ouverte 2.0. Import local uniquement ; aucune fiche locale n’est envoyée.",
                                 style = MaterialTheme.typography.labelMedium,

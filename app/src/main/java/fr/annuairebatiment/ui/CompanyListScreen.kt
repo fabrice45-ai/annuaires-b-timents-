@@ -28,7 +28,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
@@ -66,7 +68,8 @@ fun CompanyListScreen(viewModel: AnnuaireViewModel) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CompanyListContent(viewModel: AnnuaireViewModel) {
-    val companies by viewModel.companies.collectAsState()
+    val pageState by viewModel.companyPage.collectAsState()
+    val companies = pageState.items
     val filter by viewModel.filters.collectAsState()
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
@@ -351,13 +354,22 @@ private fun CompanyListContent(viewModel: AnnuaireViewModel) {
                         color = WarmColors.Ink
                     )
                     Text(
-                        text = "${companies.size} résultat(s)",
+                        text = when {
+                            pageState.loading -> "Chargement…"
+                            pageState.page == 0 && !pageState.hasMore -> "${companies.size} résultat(s)"
+                            else -> "${companies.size} affichée(s) · page ${pageState.page + 1}"
+                        },
                         style = MaterialTheme.typography.labelMedium,
                         color = WarmColors.Muted
                     )
                 }
             }
-            if (companies.isEmpty()) {
+            if (pageState.loading) {
+                item {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+            }
+            if (!pageState.loading && companies.isEmpty()) {
                 item {
                     EmptyHomeCard(onPublicSearch = viewModel::openPublicSearch)
                 }
@@ -367,6 +379,37 @@ private fun CompanyListContent(viewModel: AnnuaireViewModel) {
                     details = details,
                     onClick = { viewModel.openDetail(details.company.id) }
                 )
+            }
+            if (pageState.page > 0 || pageState.hasMore) {
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedButton(
+                            onClick = viewModel::previousCompaniesPage,
+                            enabled = !pageState.loading && pageState.page > 0
+                        ) {
+                            Text("Précédente")
+                        }
+                        Text(
+                            text = "Page ${pageState.page + 1}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = WarmColors.Ink
+                        )
+                        Button(
+                            onClick = viewModel::nextCompaniesPage,
+                            enabled = !pageState.loading && pageState.hasMore,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = WarmColors.Terracotta,
+                                contentColor = WarmColors.White
+                            )
+                        ) {
+                            Text("Suivante")
+                        }
+                    }
+                }
             }
         }
     }

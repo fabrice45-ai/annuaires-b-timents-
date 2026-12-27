@@ -53,6 +53,16 @@ class RgeQueryTest {
     }
 
     @Test
+    fun `un import national accepte une requête sans filtre`() {
+        val url = RgeQuery(includeAll = true, pageSize = 10_000)
+            .toUrl("https://example.test/lines")
+
+        assertTrue(url.contains("size=10000"))
+        assertTrue(!url.contains("qs="))
+        assertTrue(!url.contains("q="))
+    }
+
+    @Test
     fun `une recherche sans critère est refusée`() {
         assertThrows(IllegalArgumentException::class.java) {
             RgeQuery().toUrl("https://example.test/lines")

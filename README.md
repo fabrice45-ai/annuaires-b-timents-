@@ -26,6 +26,7 @@ L’accueil et la fiche entreprise proposent une présentation plus visuelle pou
 - recherche unique par nom, SIRET, ville, activité ou code postal, avec filtres détaillés repliables ;
 - raccourcis vers les fonctions existantes : annuaire public, import RGE, import CSV et aide ;
 - cartes avec avatar, activité, statuts en langage courant et accès direct à la fiche ;
+- liste des entreprises paginée par 100 avec filtres SQLite et contrôles précédent/suivant ;
 - fiche avec actions « Appeler » et « E-mail », coordonnées, qualifications repliables, assurances sourcées et informations officielles dépliables ;
 - palette crème avec des couleurs terracotta et sauge assombries pour les contrastes, composants arrondis et typographie Lato.
 
@@ -64,6 +65,7 @@ L'écran « Importer des qualifications RGE (ADEME) » utilise la [base ouverte 
 - Un département numérique de 2 ou 3 chiffres recherche les codes postaux correspondants. Pour la Corse, utiliser directement un code postal de 5 chiffres.
 - Au moins un critère est obligatoire. En recherche unitaire, chaque page contient 25 qualifications et la page suivante n'est chargée que sur action de l'utilisateur ; seules les qualifications cochées sont importées.
 - L'import par département ou code postal affiche d'abord le volume trouvé, puis demande une confirmation. Il traite séquentiellement des pages de 10 000 qualifications avec progression et annulation, sans écraser les fiches existantes et en ignorant les doublons.
+- Le mode France entière utilise la même confirmation et le même suivi, avec un avertissement explicite sur le volume et la conservation des pages déjà traitées en cas d'annulation.
 - Le rattachement se fait par SIRET. À défaut, une fiche existante avec le même SIREN et un SIRET encore vide peut être utilisée.
 - Une entreprise absente est créée à partir des informations publiques RGE. Une fiche existante n'est pas écrasée.
 - Une qualification est considérée comme doublon si son organisme, sa référence, sa spécialité et son échéance sont identiques. Un renouvellement avec une nouvelle échéance peut donc être ajouté.
