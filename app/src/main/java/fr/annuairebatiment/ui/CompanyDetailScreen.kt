@@ -1,6 +1,8 @@
 package fr.annuairebatiment.ui
 
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -42,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import fr.annuairebatiment.data.CompanyWithDetails
 import fr.annuairebatiment.data.InsuranceEntity
@@ -155,6 +158,25 @@ private fun CompanyDetailContent(companyId: Long, viewModel: AnnuaireViewModel) 
                     } catch (error: ActivityNotFoundException) {
                         viewModel.showMessage("Aucune application e-mail n’est disponible.")
                     }
+                },
+                onCopySiret = {
+                    val siret = currentDetails.company.siret
+                    val clipboard = context.getSystemService(ClipboardManager::class.java)
+                    if (siret.isNotBlank() && clipboard != null) {
+                        clipboard.setPrimaryClip(ClipData.newPlainText("SIRET", siret))
+                        viewModel.showMessage("SIRET copié. Collez-le dans l’annuaire Qualibat.")
+                    } else {
+                        viewModel.showMessage("Le SIRET ne peut pas être copié.")
+                    }
+                },
+                onOpenQualibat = {
+                    try {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse(QUALIBAT_DIRECTORY_URL))
+                        )
+                    } catch (error: ActivityNotFoundException) {
+                        viewModel.showMessage("Aucun navigateur n’est disponible pour ouvrir Qualibat.")
+                    }
                 }
             )
         }
@@ -220,7 +242,9 @@ private fun DetailContent(
     onEditInsurance: (InsuranceEntity) -> Unit,
     onDeleteInsurance: (InsuranceEntity) -> Unit,
     onCall: () -> Unit,
-    onEmail: () -> Unit
+    onEmail: () -> Unit,
+    onCopySiret: () -> Unit,
+    onOpenQualibat: () -> Unit
 ) {
     val company = details.company
     val qualificationStatus = overallExpiryStatus(details.qualifications.map { it.expiryEpochDay })
@@ -376,6 +400,58 @@ private fun DetailContent(
                         }
                     )
                 }
+            }
+        }
+        item {
+            WarmCard {
+                Text(
+                    text = "Qualibat — vérification externe",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = WarmColors.Ink
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = qualibatVerificationInstructions(company.siret.isNotBlank()),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = WarmColors.Muted
+                )
+                if (company.siret.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    DetailInfoRow("SIRET à rechercher", company.siret)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = onCopySiret,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(1.dp, WarmColors.Terracotta),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = WarmColors.Terracotta
+                        )
+                    ) {
+                        Text("Copier le SIRET")
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                Button(
+                    onClick = onOpenQualibat,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = WarmColors.Terracotta,
+                        contentColor = WarmColors.White
+                    )
+                ) {
+                    Text(
+                        text = QUALIBAT_VERIFY_LABEL,
+                        textAlign = TextAlign.Center
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Une qualification Qualibat ne garantit ni l’assurance ni la qualité de chaque chantier.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = WarmColors.Muted
+                )
             }
         }
         item {

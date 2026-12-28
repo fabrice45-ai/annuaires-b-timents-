@@ -28,6 +28,7 @@ L’accueil et la fiche entreprise proposent une présentation plus visuelle pou
 - cartes avec avatar, activité, statuts en langage courant et accès direct à la fiche ;
 - liste des entreprises paginée par 100 avec filtres SQLite et contrôles précédent/suivant ;
 - fiche avec actions « Appeler » et « E-mail », coordonnées, qualifications repliables, assurances sourcées et informations officielles dépliables ;
+- vérification externe Qualibat avec ouverture de l’annuaire officiel et copie locale du SIRET lorsque celui-ci est renseigné ;
 - palette crème avec des couleurs terracotta et sauge assombries pour les contrastes, composants arrondis et typographie Lato.
 
 Les polices Lato sont distribuées sous SIL Open Font License ; le texte de la licence est conservé dans `app/src/main/res/raw/lato_ofl.txt`.
@@ -41,6 +42,8 @@ Sur une base Debug vide, un jeu initial public charge les deux établissements A
 Les données sont stockées localement avec Room. La sauvegarde Android automatique est désactivée. Le champ « justificatif disponible » est déclaratif : les documents ne sont pas stockés dans l'application.
 
 Les seuls accès réseau sont les recherches explicitement déclenchées auprès de `https://recherche-entreprises.api.gouv.fr/search` et de l'API ouverte ADEME `https://data.ademe.fr/data-fair/api/v1/datasets/liste-des-entreprises-rge-2/lines`. Les critères saisis sont transmis à ces API publiques. Aucune fiche locale, qualification, assurance ou coordonnée manuelle n'est envoyée. Pour l'Annuaire des Entreprises, l'application utilise `minimal=true&include=siege` et n'importe ni dirigeants, ni finances, ni autres données secondaires.
+
+Le bouton Qualibat ouvre `https://www.qualibat.com/annuaire-entreprises-qualifiees` dans le navigateur uniquement sur action de l'utilisateur. L'application n'ajoute aucun identifiant à cette URL, ne soumet aucun formulaire et ne récupère aucune donnée Qualibat. Le SIRET est copié dans le presse-papiers uniquement lorsque l'utilisateur appuie sur « Copier le SIRET ».
 
 Le recensement n'est pas exhaustif au premier lancement. Il doit être alimenté manuellement, par CSV ou par imports publics/RGE sélectionnés à partir de sources que l'utilisateur est autorisé à utiliser.
 
