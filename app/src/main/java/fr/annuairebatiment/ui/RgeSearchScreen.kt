@@ -37,16 +37,20 @@ import fr.annuairebatiment.util.expiryStatus
 @Composable
 fun RgeSearchScreen(viewModel: AnnuaireViewModel) {
     val state by viewModel.rgeSearch.collectAsState()
-    val busy = state.loading || state.importing
+    val department by viewModel.rgeDepartment.collectAsState()
+    val departmentPending = department.pendingTotal != null && department.result == null
+    val busy = state.loading || state.importing || department.loading || department.importing || departmentPending
+    val pendingTotal = department.pendingTotal
+    val importResult = department.result
 
-    BackHandler(onBack = viewModel::showList)
+    BackHandler(onBack = viewModel::closeRgeSearch)
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("Import RGE ADEME") },
                 navigationIcon = {
-                    TextButton(onClick = viewModel::showList) { Text("Retour") }
+                    TextButton(onClick = viewModel::closeRgeSearch) { Text("Retour") }
                 }
             )
         }
@@ -56,6 +60,150 @@ fun RgeSearchScreen(viewModel: AnnuaireViewModel) {
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            item {
+                SectionTitle(title = "Import RGE en volume")
+            }
+            item {
+                Text(
+                    text = "Importe les qualifications RGE publiées pour un département ou un code postal. Le volume est affiché avant ta confirmation.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+            item {
+                FormField(
+                    value = department.location,
+                    onValueChange = viewModel::updateRgeDepartmentLocation,
+                    label = "Département (ex. 73) ou code postal (ex. 73000)",
+                    enabled = !busy
+                )
+            }
+            item {
+                Button(
+                    onClick = viewModel::prepareRgeDepartmentImport,
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy
+                ) {
+                    Text(if (department.loading) "Comptage…" else "Vérifier le volume")
+                }
+            }
+            item {
+                OutlinedButton(
+                    onClick = viewModel::prepareRgeNationalImport,
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy
+                ) {
+                    Text("Préparer l’import France entière")
+                }
+            }
+            item {
+                Text(
+                    text = "Le volume national sera affiché avant confirmation. Prévois du stockage, du réseau et du temps.",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (department.loading) {
+                item {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+            }
+            if (pendingTotal != null && importResult == null && !department.importing) {
+                item {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text(
+                                text = "$pendingTotal qualifications publiques trouvées",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Les entreprises existantes ne seront pas écrasées. Les qualifications déjà présentes seront ignorées. Les échéances dépassées conserveront leur statut.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(top = 8.dp)
+                            )
+                            if (department.location == "France entière") {
+                                Text(
+                                    text = "Import long et volumineux : plusieurs dizaines de Mo. Les pages déjà traitées sont conservées si tu annules.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.padding(top = 8.dp)
+                                )
+                            }
+                            Text(
+                                text = "Source : ADEME · Licence Ouverte 2.0. Import local uniquement ; aucune fiche locale n’est envoyée.",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 8.dp)
+                            )
+                            Button(
+                                onClick = viewModel::confirmRgeDepartmentImport,
+                                modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
+                            ) {
+                                Text("Confirmer l’import")
+                            }
+                            TextButton(onClick = viewModel::cancelRgeDepartmentImport) {
+                                Text("Annuler")
+                            }
+                        }
+                    }
+                }
+            }
+            if (department.importing) {
+                item {
+                    Column {
+                        LinearProgressIndicator(
+                            progress = {
+                                if (department.total > 0) {
+                                    department.processed.toFloat() / department.total.toFloat()
+                                } else {
+                                    0f
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Text(
+                            text = "${department.processed}/${department.total} qualifications traitées",
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                        OutlinedButton(
+                            onClick = viewModel::cancelRgeDepartmentImport,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Annuler l’import")
+                        }
+                    }
+                }
+            }
+            if (importResult != null) {
+                item {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text(
+                                text = "Import départemental terminé",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "${importResult.companiesAdded} entreprise(s) créée(s) · " +
+                                    "${importResult.qualificationsAdded} qualification(s) ajoutée(s) · " +
+                                    "${importResult.duplicates} doublon(s) ignoré(s)",
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(top = 8.dp)
+                            )
+                            Button(
+                                onClick = viewModel::showList,
+                                modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
+                            ) {
+                                Text("Voir les entreprises")
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                SectionTitle(title = "Recherche unitaire")
+            }
             item {
                 Text(
                     text = "Recherchez des qualifications RGE dans la base ouverte ADEME, puis cochez uniquement celles à importer. Les entreprises absentes seront créées et les doublons ignorés.",

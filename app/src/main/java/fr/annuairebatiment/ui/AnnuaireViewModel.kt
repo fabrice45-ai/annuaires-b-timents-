@@ -12,20 +12,26 @@ import fr.annuairebatiment.data.InsuranceEntity
 import fr.annuairebatiment.data.PublicCompany
 import fr.annuairebatiment.data.PublicCompanyQuery
 import fr.annuairebatiment.data.RgeApi
+import fr.annuairebatiment.data.RgeDepartmentImporter
+import fr.annuairebatiment.data.RgeDepartmentResult
+import fr.annuairebatiment.data.RgePage
 import fr.annuairebatiment.data.RgeQualification
 import fr.annuairebatiment.data.RgeQuery
 import fr.annuairebatiment.data.QualificationEntity
 import fr.annuairebatiment.model.CompanyFilter
-import fr.annuairebatiment.model.filterCompanies
 import fr.annuairebatiment.util.isValidIsoDate
 import fr.annuairebatiment.util.parseIsoDate
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -68,6 +74,37 @@ data class RgeSearchState(
     val page: Int = 1
 )
 
+data class RgeDepartmentState(
+    val location: String = "",
+    val loading: Boolean = false,
+    val importing: Boolean = false,
+    val pendingTotal: Int? = null,
+    val processed: Int = 0,
+    val total: Int = 0,
+    val result: RgeDepartmentResult? = null
+)
+
+data class CompanyPageState(
+    val items: List<CompanyWithDetails> = emptyList(),
+    val page: Int = 0,
+    val hasMore: Boolean = false,
+    val loading: Boolean = true
+)
+
+internal fun companyPageState(
+    items: List<CompanyWithDetails>,
+    page: Int,
+    pageSize: Int
+): CompanyPageState {
+    require(pageSize > 0) { "La taille de page doit être positive." }
+    return CompanyPageState(
+        items = items.take(pageSize),
+        page = page,
+        hasMore = items.size > pageSize,
+        loading = false
+    )
+}
+
 class AnnuaireViewModel(
     private val repository: AnnuaireRepository,
     private val publicApi: AnnuaireEntreprisesApi,
@@ -80,25 +117,50 @@ class AnnuaireViewModel(
     private val mutableMessage = MutableStateFlow<String?>(null)
     private val mutablePublicSearch = MutableStateFlow(PublicSearchState())
     private val mutableRgeSearch = MutableStateFlow(RgeSearchState())
+    private val mutableRgeDepartment = MutableStateFlow(RgeDepartmentState())
+    private val departmentImporter = RgeDepartmentImporter(rgeApi, repository)
+    private var pendingDepartmentPage: RgePage? = null
+    private var departmentJob: Job? = null
 
     val filters: StateFlow<CompanyFilter> = mutableFilters.asStateFlow()
     val screen: StateFlow<Screen> = mutableScreen.asStateFlow()
     val message: StateFlow<String?> = mutableMessage.asStateFlow()
     val publicSearch: StateFlow<PublicSearchState> = mutablePublicSearch.asStateFlow()
     val rgeSearch: StateFlow<RgeSearchState> = mutableRgeSearch.asStateFlow()
-    val companies: StateFlow<List<CompanyWithDetails>> = combine(
-        repository.observeCompanies(),
+    val rgeDepartment: StateFlow<RgeDepartmentState> = mutableRgeDepartment.asStateFlow()
+    private val mutableCompanyPageRequest = MutableStateFlow(0)
+    val companyPage: StateFlow<CompanyPageState> = combine(
+        mutableCompanyPageRequest,
         mutableFilters
-    ) { companies, filter ->
-        filterCompanies(companies, filter)
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = emptyList()
-    )
+    ) { page, filter -> page to filter }
+        .flatMapLatest { (page, filter) ->
+            repository.observeCompaniesPage(filter, page, COMPANY_PAGE_SIZE)
+                .map { items -> companyPageState(items, page, COMPANY_PAGE_SIZE) }
+                .onStart { emit(CompanyPageState(page = page, loading = true)) }
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = CompanyPageState()
+        )
 
     fun updateFilters(filter: CompanyFilter) {
         mutableFilters.value = filter
+        mutableCompanyPageRequest.value = 0
+    }
+
+    fun nextCompaniesPage() {
+        val state = companyPage.value
+        if (!state.loading && state.hasMore) {
+            mutableCompanyPageRequest.update { it + 1 }
+        }
+    }
+
+    fun previousCompaniesPage() {
+        val state = companyPage.value
+        if (!state.loading && state.page > 0) {
+            mutableCompanyPageRequest.update { it - 1 }
+        }
     }
 
     fun showList() {
@@ -422,6 +484,128 @@ class AnnuaireViewModel(
         }
     }
 
+    fun updateRgeDepartmentLocation(location: String) {
+        departmentJob?.cancel()
+        departmentJob = null
+        pendingDepartmentPage = null
+        mutableRgeDepartment.update {
+            it.copy(
+                location = location,
+                loading = false,
+                importing = false,
+                pendingTotal = null,
+                processed = 0,
+                total = 0,
+                result = null
+            )
+        }
+    }
+
+    fun prepareRgeDepartmentImport() {
+        val state = mutableRgeDepartment.value
+        if (state.loading || state.importing) return
+        prepareRgeImport(RgeQuery(location = state.location, pageSize = 10_000))
+    }
+
+    fun prepareRgeNationalImport() {
+        val state = mutableRgeDepartment.value
+        if (state.loading || state.importing) return
+        mutableRgeDepartment.update { it.copy(location = "France entière") }
+        prepareRgeImport(RgeQuery(includeAll = true, pageSize = 10_000))
+    }
+
+    private fun prepareRgeImport(query: RgeQuery) {
+        val state = mutableRgeDepartment.value
+        if (state.loading || state.importing) return
+        try {
+            query.toUrl(RgeApi.DEFAULT_ENDPOINT)
+        } catch (error: IllegalArgumentException) {
+            mutableMessage.value = error.message ?: "Le département ou le code postal est invalide."
+            return
+        }
+        departmentJob?.cancel()
+        pendingDepartmentPage = null
+        mutableRgeDepartment.update {
+            it.copy(loading = true, pendingTotal = null, processed = 0, total = 0, result = null)
+        }
+        departmentJob = viewModelScope.launch {
+            try {
+                val page = departmentImporter.firstPage(query)
+                if (page.total == 0) {
+                    pendingDepartmentPage = null
+                    mutableRgeDepartment.update { it.copy(loading = false, pendingTotal = null) }
+                    mutableMessage.value = "Aucune qualification RGE ne correspond à cette zone."
+                } else {
+                    pendingDepartmentPage = page
+                    mutableRgeDepartment.update {
+                        it.copy(loading = false, pendingTotal = page.total, total = page.total)
+                    }
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                pendingDepartmentPage = null
+                mutableRgeDepartment.update { it.copy(loading = false, pendingTotal = null) }
+                reportError("Comptage RGE impossible", error)
+            }
+        }
+    }
+
+    fun confirmRgeDepartmentImport() {
+        val firstPage = pendingDepartmentPage ?: return
+        val state = mutableRgeDepartment.value
+        if (state.loading || state.importing) return
+        mutableRgeDepartment.update {
+            it.copy(importing = true, processed = 0, total = firstPage.total, result = null)
+        }
+        departmentJob = viewModelScope.launch {
+            try {
+                val result = departmentImporter.import(firstPage) { progress ->
+                    mutableRgeDepartment.update {
+                        it.copy(processed = progress.processed, total = progress.total)
+                    }
+                }
+                pendingDepartmentPage = null
+                mutableRgeDepartment.update {
+                    it.copy(importing = false, processed = result.processed, result = result)
+                }
+                val importLabel = if (mutableRgeDepartment.value.location == "France entière") {
+                    "national"
+                } else {
+                    "départemental"
+                }
+                mutableMessage.value =
+                    "Import $importLabel terminé : ${result.companiesAdded} entreprise(s) créée(s) · " +
+                        "${result.qualificationsAdded} qualification(s) ajoutée(s) · " +
+                        "${result.duplicates} doublon(s) ignoré(s)."
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                pendingDepartmentPage = null
+                mutableRgeDepartment.update { it.copy(importing = false, pendingTotal = null) }
+                reportError("Import RGE impossible", error)
+            }
+        }
+    }
+
+    fun cancelRgeDepartmentImport() {
+        val wasActive = departmentJob?.isActive == true
+        departmentJob?.cancel()
+        departmentJob = null
+        pendingDepartmentPage = null
+        mutableRgeDepartment.update {
+            it.copy(loading = false, importing = false, pendingTotal = null)
+        }
+        if (wasActive) {
+            mutableMessage.value = "Import RGE annulé."
+        }
+    }
+
+    fun closeRgeSearch() {
+        cancelRgeDepartmentImport()
+        showList()
+    }
+
     fun updateRgeText(text: String) {
         mutableRgeSearch.update { it.copy(text = text) }
     }
@@ -552,6 +736,8 @@ class AnnuaireViewModel(
     }
 
     companion object {
+        private const val COMPANY_PAGE_SIZE = 100
+
         fun factory(
             repository: AnnuaireRepository,
             publicApi: AnnuaireEntreprisesApi,

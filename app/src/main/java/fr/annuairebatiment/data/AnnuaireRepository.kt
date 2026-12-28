@@ -1,7 +1,9 @@
 package fr.annuairebatiment.data
 
 import androidx.room.withTransaction
+import fr.annuairebatiment.model.CompanyFilter
 import kotlinx.coroutines.flow.Flow
+import java.time.LocalDate
 
 data class PublicImportResult(val added: Int, val duplicates: Int)
 
@@ -11,10 +13,31 @@ data class RgeImportResult(
     val duplicates: Int
 )
 
-class AnnuaireRepository(private val database: AnnuaireDatabase) {
+class AnnuaireRepository(private val database: AnnuaireDatabase) : RgeBatchImporter {
     private val dao = database.companyDao()
 
     fun observeCompanies(): Flow<List<CompanyWithDetails>> = dao.observeCompanies()
+
+    fun observeCompaniesPage(
+        filter: CompanyFilter,
+        page: Int,
+        pageSize: Int
+    ): Flow<List<CompanyWithDetails>> {
+        require(page >= 0) { "Le numéro de page doit être positif." }
+        require(pageSize > 0) { "La taille de page doit être positive." }
+        val today = LocalDate.now()
+        return dao.observeCompaniesPage(
+            query = filter.query.trim(),
+            department = filter.department.trim(),
+            activity = filter.activity.trim(),
+            insurance = filter.insurance.name,
+            qualification = filter.qualification.name,
+            today = today.toEpochDay(),
+            warningLimit = today.plusDays(30).toEpochDay(),
+            limit = pageSize + 1,
+            offset = page * pageSize
+        )
+    }
 
     fun observeCompany(id: Long): Flow<CompanyWithDetails?> = dao.observeCompany(id)
 
@@ -78,7 +101,7 @@ class AnnuaireRepository(private val database: AnnuaireDatabase) {
             PublicImportResult(added, duplicates)
         }
 
-    suspend fun importRge(rows: List<RgeImportRow>): RgeImportResult =
+    override suspend fun importRge(rows: List<RgeImportRow>): RgeImportResult =
         database.withTransaction {
             var companiesAdded = 0
             var qualificationsAdded = 0

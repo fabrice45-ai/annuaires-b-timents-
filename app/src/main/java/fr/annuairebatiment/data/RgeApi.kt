@@ -8,8 +8,8 @@ import java.net.URL
 class RgeApi(
     private val endpoint: String = DEFAULT_ENDPOINT,
     private val timeoutMillis: Int = 15_000
-) {
-    suspend fun search(query: RgeQuery? = null, nextUrl: String? = null): RgePage =
+) : RgePageSource {
+    override suspend fun search(query: RgeQuery?, nextUrl: String?): RgePage =
         withContext(Dispatchers.IO) {
             val requestUrl = nextUrl?.also {
                 require(it.startsWith(NEXT_URL_PREFIX)) { "L'URL de pagination ADEME est invalide." }

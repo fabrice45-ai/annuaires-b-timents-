@@ -40,6 +40,29 @@ class RgeQueryTest {
     }
 
     @Test
+    fun `une page départementale est limitée à dix mille lignes`() {
+        val url = RgeQuery(location = "73", pageSize = 10_000)
+            .toUrl("https://example.test/lines")
+        val decoded = URLDecoder.decode(url, "UTF-8")
+
+        assertTrue(decoded.contains("size=10000"))
+        assertTrue(decoded.contains("code_postal:73*"))
+        assertThrows(IllegalArgumentException::class.java) {
+            RgeQuery(location = "73", pageSize = 10_001).toUrl("https://example.test/lines")
+        }
+    }
+
+    @Test
+    fun `un import national accepte une requête sans filtre`() {
+        val url = RgeQuery(includeAll = true, pageSize = 10_000)
+            .toUrl("https://example.test/lines")
+
+        assertTrue(url.contains("size=10000"))
+        assertTrue(!url.contains("qs="))
+        assertTrue(!url.contains("q="))
+    }
+
+    @Test
     fun `une recherche sans critère est refusée`() {
         assertThrows(IllegalArgumentException::class.java) {
             RgeQuery().toUrl("https://example.test/lines")

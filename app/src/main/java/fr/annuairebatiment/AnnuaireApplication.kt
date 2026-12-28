@@ -6,7 +6,7 @@ import fr.annuairebatiment.data.AnnuaireEntreprisesApi
 import fr.annuairebatiment.data.AnnuaireRepository
 import fr.annuairebatiment.data.RgeApi
 
-class AnnuaireApplication : Application() {
+open class AnnuaireApplication : Application() {
     val database by lazy { AnnuaireDatabase.create(this) }
     val repository by lazy { AnnuaireRepository(database) }
     val publicApi by lazy { AnnuaireEntreprisesApi() }
